@@ -25,7 +25,8 @@ import mujoco
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENE = ROOT / "mujoco_menagerie" / "trs_so_arm100" / "scene.xml"
+from armedit.robots.so100 import PROFILE  # noqa: E402
+SCENE = PROFILE.scene_xml
 
 FRAME_SKIP = 10                 # 0.002 s physics -> 50 Hz control
 MAX_STEPS = 300                 # 6 s
