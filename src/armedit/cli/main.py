@@ -90,6 +90,13 @@ def build_parser():
     p.add_argument("--no-examples", action="store_true", help="do not copy the example runs")
     p = sub.add_parser("tasks", help="list the registered tasks")
     p.add_argument("--workspace", help="also list this workspace's tasks (default: the current workspace, if any)")
+    p = sub.add_parser("train", help="train a policy by copying a task's scripted expert (armedit train so100/sort)",
+                       add_help=False)
+    p.add_argument("rest", nargs=argparse.REMAINDER, help="see `armedit train --help`")
+    p = sub.add_parser("new-task", help="write a working task skeleton to <workspace>/tasks/<name>.py")
+    p.add_argument("name")
+    p.add_argument("--robot", default="so100")
+    p.add_argument("--workspace", help="workspace folder (default: $ARMEDIT_WORKSPACE or the nearest armedit.toml)")
     for cmd in COMMANDS.values():
         p = sub.add_parser(cmd.name, help=cmd.help)
         p.add_argument("--task", required=True, help="task: registry name (e.g. so100/sort) or adapter .py")
@@ -122,10 +129,21 @@ def main(argv=None) -> int:
         for key, spec in sorted(tasks(ws.root if ws else None).items()):
             print(f"{key}\t{spec.description.split('. ')[0]}")
         return 0
+    if args.cmd == "train":
+        from ..train.bc import main as train_main
+        return train_main(args.rest)
     try:
         ws = find_workspace(args.workspace)
     except NoWorkspaceError as e:
         sys.exit(str(e))
+    if args.cmd == "new-task":
+        from ..tasks.template import write_task
+        try:
+            path = write_task(ws.root, args.name, args.robot)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"wrote {path}; it is now task {args.robot}/{args.name}")
+        return 0
     cmd = COMMANDS[args.cmd]
     _print(run_op(cmd.name, args.task, ws, argv=list(argv) if argv is not None else sys.argv[1:],
                   **_params(cmd, args)))
