@@ -123,7 +123,10 @@ def load_sb3(zip_path, algo, activation=None, discrete=None):
 
 
 def load_hub(repo, filename, algo, **kw):
-    from huggingface_hub import hf_hub_download
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError as e:
+        raise ImportError('load_hub needs huggingface-hub: uv add "armedit[hub]"') from e
     return load_sb3(Path(hf_hub_download(repo, filename)), algo, **kw)
 
 
