@@ -9,9 +9,12 @@ strings, unknown names) raises ValueError naming the offending part.
 """
 
 import ast
+import difflib
 import operator
 
 import numpy as np
+
+MAX_LEN = 1000          # characters: a keep-fixed expression is a short formula
 
 _BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
@@ -41,7 +44,11 @@ def _check(text, node, known):
         return
     if isinstance(node, ast.Name):
         if node.id not in known:
-            raise ValueError(f"expression {text!r}: unknown name {node.id!r} (known: task variables and inputs)")
+            close = difflib.get_close_matches(node.id, list(known), n=5, cutoff=0.6)
+            hint = (f"closest known names: {close}" if close else
+                    f"known names: {sorted(known)}" if len(known) <= 60 else
+                    "known names: the task's variables and inputs")
+            raise ValueError(f"expression {text!r}: unknown name {node.id!r} ({hint})")
         return
     raise ValueError(f"expression {text!r}: {_part(text, node)!r} is not allowed "
                      f"({type(node).__name__}; only names, numbers, + - * /, unary minus, parentheses)")
@@ -65,15 +72,22 @@ def compile_expr(text, names):
     task's variables' functions, with INPUTS columns added). Raises ValueError for anything outside the grammar."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError(f"expression {text!r}: empty")
+    if len(text) > MAX_LEN:
+        raise ValueError(f"expression {text[:40]!r}...: longer than {MAX_LEN} characters")
     try:
         tree = ast.parse(text.strip(), mode="eval")
     except SyntaxError as ex:
         raise ValueError(f"expression {text!r}: not valid arithmetic ({ex.msg})") from None
+    except (RecursionError, MemoryError):
+        raise ValueError(f"expression {text[:40]!r}...: nested too deeply") from None
     if isinstance(names, dict):
         fns = dict(names)
     else:
         fns = {n: (lambda o, i=i: np.asarray(o, float)[:, i]) for i, n in enumerate(names)}
-    _check(text.strip(), tree, fns)
+    try:
+        _check(text.strip(), tree, fns)
+    except RecursionError:
+        raise ValueError(f"expression {text[:40]!r}...: nested too deeply") from None
 
     def f(obs):
         cache = {}

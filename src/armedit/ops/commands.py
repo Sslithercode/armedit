@@ -168,7 +168,10 @@ _TABLE = [
            help="where the unit should be on, in adapter variables (e.g. 'holding == 1 and grip_x > 0')"),
          P("member", help="the member behavior the unit is for (default: the group's only member)"),
          P("meaning"),
-         F("save", help="write cards/U.<name>.yaml (kind new_unit)")),
+         F("save", help="write cards/U.<name>.yaml (kind new_unit)"),
+         P("reuse_scope", help="reuse before adding: also look for an existing unit that detects --intended among the "
+                               "states where this condition holds (the whole bank and the members' scopes are "
+                               "always checked)")),
     _grp("coupling", "step 4: what else a candidate touches",
          P("cand", required=True),
          P("null", int, default=12),

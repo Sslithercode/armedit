@@ -46,6 +46,11 @@ def test_expr_safe_and_rejects():
         with pytest.raises(ValueError) as ex:
             compile_expr(bad, names)
         assert part in str(ex.value), (bad, str(ex.value))
+    with pytest.raises(ValueError, match="c_rot"):          # unknown names: the closest known ones are listed
+        compile_expr("c_rott - q_rot", names)
+    for huge in ("-" * 100000 + "a", "(" * 5000 + "a" + ")" * 5000, "+".join(["a"] * 50000)):
+        with pytest.raises(ValueError):
+            compile_expr(huge, names)
 
 
 # ---------------------------------------------------------------- probe keep_fixed
@@ -135,15 +140,17 @@ def test_probe_save_reports_files(tmp_path, fake_probe):
 
 # ---------------------------------------------------------------- design-unit: reuse before adding
 
-def _scratch_run(tmp_path, sort_task):
+def _scratch_run(tmp_path, sort_task, member_scope=None):
     from armedit.checks import thresholds
     (tmp_path / "bank").mkdir()
     for f in ("train.npz", "val.npz"):
         shutil.copy(SORT_RUN / "bank" / f, tmp_path / "bank" / f)
     gdir = B.group_dir(tmp_path, "place")
-    B.write_yaml(gdir / "group.yaml", {"name": "place", "goal_size": 0.03, "members": [
-        {"name": "red_x", "metric": "land_dx_red", "change": "absolute", "goal_size": 0.03,
-         "targets": ["Rotation", "Pitch", "Elbow", "Wrist_Pitch"]}]})
+    m = {"name": "red_x", "metric": "land_dx_red", "change": "absolute", "goal_size": 0.03,
+         "targets": ["Rotation", "Pitch", "Elbow", "Wrist_Pitch"]}
+    if member_scope:
+        m["scope"] = member_scope
+    B.write_yaml(gdir / "group.yaml", {"name": "place", "goal_size": 0.03, "members": [m]})
     B.record(gdir, "1_group", True, {}, "localize")
     return gdir, {"task": sort_task, "run": tmp_path, "T": thresholds(tmp_path), "argv": []}
 
@@ -155,8 +162,9 @@ _BLUE = {"layer": "L1", "detector": {"terms": {"holding": 1, "block_is_red": -1}
 
 
 def _du_args(name, spec, intended, **kw):
-    return SimpleNamespace(group="place", name=name, spec=json.dumps(spec), intended=intended, member=None,
-                           meaning=None, save=True, force_reason=None, **kw)
+    return SimpleNamespace(**{"group": "place", "name": name, "spec": json.dumps(spec), "intended": intended,
+                              "member": None, "meaning": None, "save": True, "force_reason": None,
+                              "reuse_scope": None, **kw})
 
 
 def test_design_unit_refuses_when_existing_detector(tmp_path, sort_task):
@@ -174,17 +182,48 @@ def test_design_unit_refuses_when_existing_detector(tmp_path, sort_task):
     assert chk["best"]["unit"] == "n198" and chk["best"]["auc"] >= 0.95 and chk["forced"] == "need a new one"
     assert B.load_card(gdir, "U.cr")["existing_detectors_checked"]["best"]["unit"] == "n198"
     log = (gdir / "decisions.md").read_text(encoding="utf-8")
-    assert "U.cr" in log and "n198" in log and "need a new one" in log
+    assert "U.cr" in log and "n198" in log and "need a new one" in log and "reuse-before-adding" in log
+
+
+def test_design_unit_refuses_scoped_detector(tmp_path, sort_task):
+    """carry_blue: no L1 unit reaches 0.95 over the whole bank, but n35 does among holding states (fires on)."""
+    from armedit import workflow as W
+    gdir, ctx = _scratch_run(tmp_path, sort_task)
+    with pytest.raises(SystemExit) as ex:
+        W.design_unit(ctx, _du_args("cb", _BLUE, "carry_blue == 1", reuse_scope="holding == 1"))
+    msg = str(ex.value)
+    assert "n35 already detects carry_blue == 1 within holding == 1 (AUC 0.96" in msg and "--gate n35" in msg
+    assert "n198" not in json.loads(msg)["reason"]          # n198 is off where carry_blue holds: no gate advice
+
+
+def test_design_unit_checks_member_scopes(tmp_path, sort_task):
+    from armedit import workflow as W
+    gdir, ctx = _scratch_run(tmp_path, sort_task, member_scope="holding == 1")
+    with pytest.raises(SystemExit, match="n35 already detects carry_blue == 1 within holding == 1"):
+        W.design_unit(ctx, _du_args("cb", _BLUE, "carry_blue == 1"))
+
+
+def test_design_unit_anti_detector_not_refused(tmp_path, sort_task):
+    """carry_red == 0: n198 detects it only by being OFF (AUC 0.995 as max(a, 1-a)); a gate can't invert it."""
+    from armedit import workflow as W
+    gdir, ctx = _scratch_run(tmp_path, sort_task)
+    spec = {**_RED, "detector": {"terms": {"holding": -1}, "bias": 0.5, "sharpness": 2}}
+    out = W.design_unit(ctx, _du_args("nr", spec, "carry_red == 0"))
+    chk = out["existing_detectors_checked"]
+    assert chk["existing"] == [] and chk["best"]["auc"] < 0.95
+    assert any(a["unit"] == "n198" and a["auc"] >= 0.95 for a in chk["anti_detectors"])
+    assert all("gate" not in json.dumps(a) for a in chk["anti_detectors"])
 
 
 def test_design_unit_records_check_when_none_exists(tmp_path, sort_task):
     from armedit import workflow as W
     gdir, ctx = _scratch_run(tmp_path, sort_task)
-    out = W.design_unit(ctx, _du_args("cb", _BLUE, "carry_blue == 1"))
+    cond = "block_y > -0.25 and block_y < -0.23"
+    out = W.design_unit(ctx, _du_args("band", _BLUE, cond))
     chk = out["existing_detectors_checked"]
-    assert chk["threshold"] == 0.95 and chk["best"]["unit"] == "n132" and 0.9 < chk["best"]["auc"] < 0.95
-    assert chk["existing"] == [] and "forced" not in chk
-    assert B.load_card(gdir, "U.cb")["existing_detectors_checked"] == chk
+    assert chk["threshold"] == 0.95 and chk["best"]["auc"] < 0.9 and chk["existing"] == [] and "forced" not in chk
+    assert [x["scope"] for x in chk["sets"]] == [None]
+    assert B.load_card(gdir, "U.band")["existing_detectors_checked"] == chk
     assert not (gdir / "decisions.md").exists()
 
 
@@ -192,7 +231,7 @@ def test_design_unit_check_skipped_when_not_boolean(tmp_path, sort_task):
     from armedit import workflow as W
     gdir, ctx = _scratch_run(tmp_path, sort_task)
     out = W.design_unit(ctx, _du_args("cb", _BLUE, "grip_x * 0 > 1"))      # never true: nothing to compare
-    assert out["existing_detectors_checked"]["skipped"]
+    assert out["existing_detectors_checked"]["sets"][0]["skipped"]
 
 
 # ---------------------------------------------------------------- sensitivity --gate U.<name>
@@ -218,6 +257,7 @@ def test_sensitivity_gate_new_unit(tmp_path, sort_task):
     _direction_card(gdir, tmp_path)
     out = W.sensitivity(ctx, _sens_args("U.x"))
     assert out["gate"] == "U.x" and out["gate_unit"]["card"] == "U.x" and out["gate_norm"] > 0
+    assert "plan-check additivity and edit-check" in out["gate_unit"]["note"]
     sens = B.load_card(gdir, "D.L1.x")["sensitivity"]
     assert sens["gate"] == "U.x"
     row = next(x for x in sens["curve"] if x["value"] == 1.0)

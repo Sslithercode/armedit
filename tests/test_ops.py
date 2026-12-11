@@ -70,6 +70,11 @@ def _options(p):
     return out
 
 
+# params added after the old parser (docs/superpowers/plans/2026-12-11-armedit-method-fixes.md): optional, default
+# None (today's behaviour), appended after the old ones
+NEW_PARAMS = {"design-unit": ["reuse_scope"]}
+
+
 def test_command_table_matches_old_parser():
     from armedit.ops import COMMANDS
 
@@ -80,8 +85,12 @@ def test_command_table_matches_old_parser():
         assert cmd.help == helps[name], name
         old = _options(p)
         assert old.pop("task")["flags"] == ("--task",) and old.pop("run")["flags"] == ("--run",)
-        assert [x.name for x in cmd.params] == list(old), name
+        new = NEW_PARAMS.get(name, [])
+        assert [x.name for x in cmd.params] == list(old) + new, name
         for prm in cmd.params:
+            if prm.name in new:
+                assert not prm.required and prm.default is None and not prm.flag, (name, prm.name)
+                continue
             o = old[prm.name]
             where = f"{name} --{prm.name}"
             assert o["flags"] == ("--" + prm.name.replace("_", "-"),), where

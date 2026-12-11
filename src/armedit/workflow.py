@@ -1148,33 +1148,58 @@ def _unit_design(ctx, pol, gdir, op, intended, split, allow_test=False):
     return nums, failed
 
 
-def existing_detectors(task, pol, obs, layer, condition, min_auc):
+def existing_detectors(task, pol, obs, layer, condition, min_auc, scopes=()):
     """Reuse before adding: how well each EXISTING unit of `layer` alone detects `condition` (the new unit's
-    intended fires-when) on the states: the single-unit AUC `probe` reports for a binary variable
-    (max(AUC, 1 - AUC): a unit that is off where the condition holds detects it too). Units with AUC >= min_auc are
-    listed (best first). A condition that isn't a boolean over the states, or is constant on them, is skipped
-    with the reason."""
+    intended fires-when): the single-unit AUC `probe` reports for a binary variable, on several state sets: the
+    whole train bank, then each (scope, source) in `scopes` (the group members' scopes, --reuse-scope).
+    Only units that fire ON where the condition holds (AUC >= 0.5) can be gated on (a gate multiplies by the unit's
+    activity and can't be inverted): those with AUC >= min_auc are `existing` (best first); units that detect it by
+    being OFF (1 - AUC >= min_auc) are listed as `anti_detectors`, for information only. The condition is read the
+    way every condition is (eval_condition): a non-boolean value counts as true where it is nonzero; a set where it
+    can't be evaluated, or is constant (always / never true), is skipped with the reason."""
     from sklearn.metrics import roc_auc_score
     from .conditions import eval_condition
-    out = {"condition": condition, "layer": layer, "states": "train", "threshold": float(min_auc)}
-    try:
-        y = eval_condition(condition, variable_values(obs, task.variables))
-    except Exception as ex:                                                  # noqa: BLE001
-        return {**out, "skipped": f"the condition can't be evaluated as a boolean over the states: "
-                                  f"{type(ex).__name__}: {ex}"}
-    if y.all() or not y.any():
-        return {**out, "skipped": f"the condition is {'always' if y.all() else 'never'} true on the train states"}
-    _, acts, _ = forward(pol, obs)
-    A = np.asarray(acts[layer], float)
-    rows = []
-    for k in range(A.shape[1]):
-        if A[:, k].std() <= 0:
+    out = {"condition": condition, "layer": layer, "states": "train", "threshold": float(min_auc), "sets": []}
+    vals = variable_values(obs, task.variables)
+    A = np.asarray(forward(pol, obs)[1][layer], float)
+    seen = set()
+    for scope, source in [(None, "whole train bank")] + list(scopes):
+        if scope in seen:
             continue
-        a = float(roc_auc_score(y, A[:, k]))
-        rows.append({"unit": f"n{k}", "auc": round(max(a, 1 - a), 4), "fires": "on" if a >= 0.5 else "off"})
-    rows.sort(key=lambda r: -r["auc"])
-    out["best"] = rows[0] if rows else None
-    out["existing"] = [r for r in rows if r["auc"] >= min_auc]
+        seen.add(scope)
+        st = {"scope": scope, "source": source}
+        out["sets"].append(st)
+        try:
+            y = eval_condition(condition, vals)
+            m = np.ones(len(obs), bool) if scope is None else eval_condition(scope, vals)
+        except Exception as ex:                                              # noqa: BLE001
+            st["skipped"] = f"the condition or scope can't be evaluated on the states: {type(ex).__name__}: {ex}"
+            continue
+        y, X = y[m], A[m]
+        st["states"] = int(m.sum())
+        if y.all() or not y.any():
+            st["skipped"] = (f"the condition is {'always' if y.all() else 'never'} true on these "
+                             f"{int(m.sum())} train states")
+            continue
+        on, off = [], []
+        for k in range(X.shape[1]):
+            if X[:, k].std() <= 0:
+                continue
+            a = float(roc_auc_score(y, X[:, k]))
+            (on if a >= 0.5 else off).append({"unit": f"n{k}", "auc": round(max(a, 1 - a), 4), "scope": scope})
+        on.sort(key=lambda r: -r["auc"])
+        off.sort(key=lambda r: -r["auc"])
+        st["best"] = on[0] if on else None
+        st["existing"] = [r for r in on if r["auc"] >= min_auc]
+        st["anti_detectors"] = [r for r in off if r["auc"] >= min_auc]
+    ok = [st for st in out["sets"] if "skipped" not in st]
+    bests = [st["best"] for st in ok if st.get("best")]
+    out["best"] = max(bests, key=lambda r: r["auc"]) if bests else None
+    out["existing"] = sorted([r for st in ok for r in st["existing"]], key=lambda r: -r["auc"])
+    out["anti_detectors"] = sorted([r for st in ok for r in st["anti_detectors"]], key=lambda r: -r["auc"])
+    if out["anti_detectors"]:
+        out["anti_detectors_note"] = ("these units detect the condition by being OFF where it holds; a gate multiplies "
+                                      "by activity, so they can't gate it (information only)")
     return out
 
 
@@ -1216,16 +1241,22 @@ def design_unit(ctx, args):
         struct_err = str(ex)
     if struct_err:
         raise SystemExit(f"the add_unit spec doesn't apply: {struct_err}")
+    scopes = [(m["scope"], f"member {m['name']} scope") for m in g.get("members", []) if m.get("scope")]
+    if getattr(args, "reuse_scope", None):
+        scopes.append((args.reuse_scope, "--reuse-scope"))
     reuse = existing_detectors(task, pol, bank.load(ctx["run"], "train")["obs"], L, args.intended,
-                               T.get("existing_detector_auc", 0.95))
+                               T.get("existing_detector_auc", 0.95), scopes)
     if reuse.get("existing"):
-        b = reuse["best"]
-        msg = f"{b['unit']} already detects {args.intended} (AUC {b['auc']:.3f}): gate on {b['unit']} (--gate {b['unit']})"
+        b = reuse["existing"][0]
+        within = f" within {b['scope']}" if b["scope"] else ""
+        msg = (f"{b['unit']} already detects {args.intended}{within} (AUC {b['auc']:.3f}): gate on {b['unit']} "
+               f"(--gate {b['unit']})")
         if not args.force_reason:
             raise SystemExit(json.dumps({"refused": True, "reason": msg, "existing_detectors_checked": reuse,
                                          "how": f"reuse the existing unit (e.g. sensitivity --op shift --gate {b['unit']}), "
                                                 "or re-run with --force-reason '<why a new unit>' (logged to decisions.md)"}))
-        B.decision(gdir, f"design-unit {cid}: built a new unit although {msg}: {args.force_reason}")
+        B.decision(gdir, f"design-unit {cid}: --force-reason overrode the reuse-before-adding gate "
+                         f"(existing_detector_auc {reuse['threshold']}: {msg}): {args.force_reason}")
         reuse["forced"] = args.force_reason
     train, _ = unit_numbers(task, pol, ops, bank.load(ctx["run"], "train")["obs"], args.intended)
     val_obs = bank.load(ctx["run"], "val")["obs"]
@@ -1557,7 +1588,8 @@ def sensitivity(ctx, args):
                              f"shift is gated by a unit of its own layer")
         gate_ops = unit_ops(gdir, task, pol, ucard["op"], amount=0.0, prereq_amount=0.0, base=ctx.get("root"))
         gate_unit = {"card": args.gate, "layer": layer, "amount": 0.0,
-                     "note": "the unit's add_unit op is applied first at amount 0 (its detector only) and gates the shift"}
+                     "note": "U unit's own action at amount 0; the combined plan is checked by plan-check additivity "
+                             "and edit-check"}
         gate = args.gate
     else:
         gate = _unit_index(task, layer, args.gate) if args.gate is not None else None
