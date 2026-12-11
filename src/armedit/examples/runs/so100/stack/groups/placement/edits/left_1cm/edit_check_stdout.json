@@ -1,0 +1,83 @@
+{
+ "passed": true,
+ "failed": [],
+ "weak_checks": [],
+ "effects_val": {
+  "place_dx": 0.0113,
+  "place_dy": -0.0007,
+  "success": 0.0,
+  "toppled": 0.0,
+  "timeout": 0.0,
+  "return_frac": 1.0
+ },
+ "checks": {
+  "goal:place_dx": {
+   "value": {
+    "measured": 0.0113,
+    "requested_size": 0.01,
+    "direction": "increase",
+    "tolerance": 0.15
+   },
+   "need": "increase by >= (1 - 0.15) x 0.01 = 0.0085",
+   "ok": true
+  },
+  "predicted:place_dx": {
+   "value": {
+    "actual": 0.0113,
+    "predicted": 0.01
+   },
+   "need": "within 50% of the prediction",
+   "ok": true
+  },
+  "keep:place_dy": {
+   "value": -0.0007,
+   "need": "|change| <= 0.1",
+   "ok": true
+  },
+  "keep:success": {
+   "value": 0.0,
+   "need": "|change| <= 0.1",
+   "ok": true
+  },
+  "keep:toppled": {
+   "value": 0.0,
+   "need": "|change| <= 0.05",
+   "ok": true
+  },
+  "keep:timeout": {
+   "value": 0.0,
+   "need": "|change| <= 0.05",
+   "ok": true
+  },
+  "safe": {
+   "value": {
+    "return_frac": 1.0,
+    "bad_outcomes": {}
+   },
+   "need": "return >= 0.9, bad outcomes up <= 0.05",
+   "ok": true
+  },
+  "beats_random": {
+   "value": {
+    "edit": 0.0113,
+    "best_safe_random": 0.0067,
+    "safe_random": 10,
+    "random_edits": 10
+   },
+   "need": "beats every safe random edit of the same shape (>= 5 safe random edits to compare with)",
+   "ok": true
+  },
+  "cards_hold": {
+   "value": "4/4",
+   "need": "every verified card's fires_when still holds; <= 5% unintended changes where it applies",
+   "ok": true
+  },
+  "undo_exact": {
+   "value": null,
+   "need": "undo restores the weights bit for bit",
+   "ok": true
+  }
+ },
+ "card_checks_failing": [],
+ "next": "report; edit-accept --group placement --name left_1cm if the user wants to build further edits on it"
+}

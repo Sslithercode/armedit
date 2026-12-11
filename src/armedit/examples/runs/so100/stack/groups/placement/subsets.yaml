@@ -1,0 +1,20 @@
+subsets:
+  S1:
+    members:
+    - place_dx
+    candidates:
+    - L1.n130
+    - L1.n63
+    - L1.n93
+    - L2.n9
+  S2:
+    members:
+    - place_dy
+    candidates:
+    - L2.n164
+    - L2.n9
+crossing_candidates:
+  L2.n9:
+  - S1
+  - S2
+link_rule: members linked when they share >= 2 candidates

@@ -1,0 +1,56 @@
+group: bin_swap
+weights: 1c12262d392346df
+members:
+  red_to_right:
+    explained_share_verified: {}
+    candidates:
+    - id: I.block_is_red
+      kind: input
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      new_unit: null
+      input: block_is_red
+      edit: flip_input
+      gate: null
+      push: null
+      tags:
+      - shared
+      safe_range:
+      - 0.0
+      - 0.25
+      usable: true
+      held_out: null
+  blue_to_left:
+    explained_share_verified: {}
+    candidates:
+    - id: I.block_is_red
+      kind: input
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      new_unit: null
+      input: block_is_red
+      edit: flip_input
+      gate: null
+      push: null
+      tags:
+      - shared
+      safe_range:
+      - 0.0
+      - 0.25
+      usable: true
+      held_out: null
+subsets: {}
+gaps: []
+failure_modes: []
+final_eval:
+  version: 1c12262d392346df:633edf39
+  passed: 0
+  of: 0

@@ -1,0 +1,14 @@
+id: L1.n219
+layer: L1
+units:
+- 219
+kind: single
+subsets:
+- S2
+localize:
+  red_release_x:
+    effect: 0.0059
+    beats_null: true
+  red_release_y:
+    effect: 0.0015
+    beats_null: false

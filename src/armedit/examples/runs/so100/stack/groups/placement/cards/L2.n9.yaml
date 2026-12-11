@@ -1,0 +1,123 @@
+id: L2.n9
+layer: L2
+units:
+- 9
+kind: single
+subsets:
+- S1
+- S2
+localize:
+  place_dx:
+    effect: -0.0142
+    beats_null: true
+  place_dy:
+    effect: -0.0349
+    beats_null: true
+mechanism:
+  place_dx:
+    kind: multi_job
+    fires_when: q_wpitch > 1.591 and q_jaw < 0.89
+    matters_when: holding == 1
+    strength: null
+    meaning: wrist pitched down, jaw closed
+    fire_threshold: 0.7531
+    verified: false
+    checks:
+      member: place_dx
+      unit: L2.n9
+      behavioral:
+        effect_off_everywhere: -0.0001
+        null_p90: 0.0051
+        p: 0.9607
+        other_effects:
+          place_dy: -0.0274
+          success: -0.8
+          toppled: 0.7
+          timeout: 0.1
+          return_frac: 0.2
+      fires_frac: 0.2168
+      firing_states_val: 255
+      val_states:
+        total: 1176
+        from_val_extra: 0
+      activation:
+        mcc: 0.9201
+      condition:
+        tested: holding == 1
+        true_share: 0.7555
+        false_share: -0.0
+        steps_condition_true: 0.4674
+      push:
+        Rotation: 0.128
+        Pitch: -0.718
+        Elbow: 0.519
+        Wrist_Pitch: -0.256
+        Wrist_Roll: -0.048
+        Jaw: -0.094
+      passed: false
+      failed:
+      - behavioral
+      weak_checks: []
+    attempts: []
+  place_dy:
+    kind: multi_job
+    fires_when: q_wpitch > 1.591 and q_jaw < 0.89
+    matters_when: holding == 1
+    strength: null
+    meaning: wrist pitched down, jaw closed
+    fire_threshold: 0.7531
+    verified: true
+    checks:
+      member: place_dy
+      unit: L2.n9
+      behavioral:
+        effect_off_everywhere: -0.0274
+        null_p90: 0.0043
+        p: 0.0
+        other_effects:
+          place_dx: -0.0001
+          success: -0.8
+          toppled: 0.7
+          timeout: 0.1
+          return_frac: 0.2
+      fires_frac: 0.2168
+      firing_states_val: 255
+      val_states:
+        total: 1176
+        from_val_extra: 0
+      activation:
+        mcc: 0.9201
+      condition:
+        tested: holding == 1
+        true_share: 0.9572
+        false_share: -0.0
+        steps_condition_true: 0.4674
+      push:
+        Rotation: 0.128
+        Pitch: -0.718
+        Elbow: 0.519
+        Wrist_Pitch: -0.256
+        Wrist_Roll: -0.048
+        Jaw: -0.094
+      passed: true
+      failed: []
+      weak_checks: []
+    attempts: []
+weights:
+  mechanism: 941f133f46c02f83
+held_out:
+  place_dy:
+    passed: true
+    failed: []
+    test:
+      effect_off: -0.023
+      p: 0.0
+      mcc: 0.9308
+      true_share: 1.0149
+      false_share: -0.0
+    val:
+      effect_off: -0.0274
+      p: 0.0
+      mcc: 0.9201
+      true_share: 0.9572
+      false_share: -0.0

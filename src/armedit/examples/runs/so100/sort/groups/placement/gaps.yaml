@@ -1,0 +1,48 @@
+- unit: L1.n1
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n154
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n2
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n204
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n219
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n43
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n57
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L2.n121+n219
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: red_release_x
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'
+- unit: red_release_y
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'
+- unit: blue_release_x
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'
+- unit: blue_release_y
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'

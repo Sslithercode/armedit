@@ -1,0 +1,23 @@
+- unit: L1.n130
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L1.n63
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L1.n93
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L2.n9
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L2.n164
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: place_dy
+  reason: member kept only as a side-effect monitor (the request asks y to stay put); no edit handle searched for
+    moving it in y

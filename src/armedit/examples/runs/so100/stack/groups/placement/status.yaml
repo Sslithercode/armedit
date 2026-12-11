@@ -1,0 +1,941 @@
+checkpoints:
+  1_group:
+    passed: true
+    time: '2026-11-30 13:29:44'
+    checks:
+      stable:place_dx:
+        value: 0.0011
+        need: <= 0.25 x goal 0.01 (absolute)
+        ok: true
+      stable:place_dy:
+        value: 0.0007
+        need: <= 0.25 x goal 0.01 (absolute)
+        ok: true
+      related:place_dx:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      related:place_dy:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      size:members:
+        value: 2
+        need: <= 4
+        ok: true
+      user_confirmed:
+        value: assumed
+        need: user or assumed
+        ok: true
+    next: localize --group placement
+    values:
+      place_dx:
+        mean: -0.0007
+        se: 0.0011
+        episodes_with_value: 30
+        scope_share_of_states: 0.5298
+        metric_share_in_scope: null
+      place_dy:
+        mean: -0.0005
+        se: 0.0007
+        episodes_with_value: 30
+        scope_share_of_states: 0.5298
+        metric_share_in_scope: null
+      success:
+        mean: 1.0
+        neighbor: true
+      toppled:
+        mean: 0.0
+        neighbor: true
+      timeout:
+        mean: 0.0
+        neighbor: true
+    info:
+      scope_union_share_of_states: 0.5298
+      note: share of train states inside any member's scope; information only (not a gate)
+  2_localize:
+    passed: true
+    time: '2026-11-30 13:30:42'
+    checks:
+      has_candidate:place_dx:
+        value: 4
+        need: '>= 1'
+        ok: true
+      movable:place_dx:
+        value:
+          layer: L1
+          joint_effect: 0.0317
+          random_p90: 0.0093
+          units_off: 3
+          n_random: 6
+        need: all unit candidates of a layer off together (in scope) move the metric > p90 of random sets of the
+          same size
+        ok: true
+      has_candidate:place_dy:
+        value: 2
+        need: '>= 1'
+        ok: true
+      movable:place_dy:
+        value:
+          layer: L2
+          joint_effect: -0.0121
+          random_p90: 0.0027
+          units_off: 2
+          n_random: 6
+        need: all unit candidates of a layer off together (in scope) move the metric > p90 of random sets of the
+          same size
+        ok: true
+      size:candidates:
+        value: 5
+        need: <= 20
+        ok: true
+    next: subsets --group placement
+    info:
+      explained_share:
+        place_dx:
+          L1: 0.547
+          L2: -0.28
+        place_dy:
+          L2: -0.228
+      layer_effect:
+        place_dx:
+          L1: 0.058
+          L2: 0.051
+        place_dy:
+          L1: 0.07
+          L2: 0.053
+      note: 'explained share = candidates'' joint effect / whole layer off (both in scope); information only: the
+        whole layer off saturates near -100%, so the share is small or odd even for real candidates'
+  2b_subsets:
+    passed: true
+    time: '2026-11-30 13:30:46'
+    checks:
+      all_assigned:
+        value: 5
+        need: == 5
+        ok: true
+      crossing_listed:
+        value: 1
+        need: listed
+        ok: true
+      size:S1:
+        value: 4
+        need: <= 8
+        ok: true
+      size:S2:
+        value: 2
+        need: <= 8
+        ok: true
+    next: 'per subset, steps 3-5: check-rule --group G --member M --unit U (or set-type), then coupling, sensitivity'
+  3_mechanism:
+    passed: true
+    time: '2026-11-30 14:08:11'
+    checks:
+      D.in_over_x:
+        value: verified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n130:
+        value: verified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n63:
+        value: verified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n93:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L2.n164:
+        value: verified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L2.n9:
+        value: verified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+    next: coupling --group G --cand <id> for each candidate
+  4_coupling:
+    passed: true
+    time: '2026-11-30 14:08:11'
+    checks:
+      D.in_over_x:
+        value:
+        - clean
+        need: tagged, or a gap
+        ok: true
+      L1.n130:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n63:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n93:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L2.n164:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L2.n9:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+    next: sensitivity --group G --cand <id> for each candidate
+  5_sensitivity:
+    passed: true
+    time: '2026-11-30 14:08:12'
+    checks:
+      D.in_over_x:
+        value:
+        - -0.0125
+        - 0.01
+        need: a dose curve, or a gap
+        ok: true
+      L1.n130:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n63:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n93:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L2.n164:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L2.n9:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+    next: group-rulebook --group placement
+  A_rulebook:
+    passed: true
+    time: '2026-11-30 14:08:04'
+    checks:
+      reach:place_dx:
+        value:
+          card: D.in_over_x
+          op: shift
+          gate: holding
+          dose: -0.0125
+          change: 0.0132
+          change_abs: 0.0132
+        need: a safe dose-curve point of some card moves it by >= goal 0.01 (absolute change), or a recorded gap
+        ok: true
+      editable:place_dx:
+        value: 1
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+      reach:place_dy:
+        value:
+          card: D.in_over_x
+          op: shift
+          gate: holding
+          dose: 0.01
+          change: -0.001
+          change_abs: 0.001
+          passes_as_recorded_gap: true
+        need: a safe dose-curve point of some card moves it by >= goal 0.01 (absolute change), or a recorded gap
+        ok: true
+      editable:place_dy:
+        value: 0
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+      card:L1.n130:
+        value:
+          mechanism: true
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n63:
+        value:
+          mechanism: true
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n93:
+        value:
+          mechanism: true
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L2.n164:
+        value:
+          mechanism: true
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L2.n9:
+        value:
+          mechanism: true
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+    next: final-eval --group placement (once; do not revise cards after)
+    info:
+      explained_share_verified:
+        place_dx:
+          L1: 5.4339
+          input:directions: 0.045
+        place_dy:
+          L2: -0.204
+      note: verified cards' joint effect / whole layer off (both in scope); information only, not a gate
+  6_request:
+    passed: true
+    time: '2026-11-30 14:09:19'
+    checks:
+      change:place_dx:
+        value: place_dx
+        need: a member of placement
+        ok: true
+      direction:place_dx:
+        value: increase
+        need: increase|decrease
+        ok: true
+      keep:place_dy:
+        value: place_dy
+        need: a member or neighbor
+        ok: true
+      keep:success:
+        value: success
+        need: a member or neighbor
+        ok: true
+      keep:toppled:
+        value: toppled
+        need: a member or neighbor
+        ok: true
+      keep:timeout:
+        value: timeout
+        need: a member or neighbor
+        ok: true
+    next: write edits/left_1cm/plan.yaml (ops, cards, prediction) from the cards' dose curves, then plan-check
+    edit: left_1cm
+  7_plan:
+    passed: true
+    time: '2026-11-30 14:09:23'
+    checks:
+      op0:shift:D.in_over_x:
+        value:
+        - -0.0125
+        - 0.01
+        need: amount -0.01 inside the card's safe range for this kind of edit
+        ok: true
+      size:
+        value: 0
+        need: <= 5 units (more only for one coupled set)
+        ok: true
+      prediction:
+        value:
+          place_dx: 0.01
+          place_dy: 0.0
+          success: 0.0
+          toppled: 0.0
+          timeout: 0.0
+          return_frac: 1.0
+        need: a predicted change for every requested member, written before running
+        ok: true
+      user_approved:
+        value: assumed
+        need: user or assumed
+        ok: true
+    next: edit-check --group placement --name left_1cm
+    edit: left_1cm
+  8_edit:
+    passed: true
+    time: '2026-11-30 14:10:04'
+    checks:
+      goal:place_dx:
+        value:
+          measured: 0.0113
+          requested_size: 0.01
+          direction: increase
+          tolerance: 0.15
+        need: increase by >= (1 - 0.15) x 0.01 = 0.0085
+        ok: true
+      predicted:place_dx:
+        value:
+          actual: 0.0113
+          predicted: 0.01
+        need: within 50% of the prediction
+        ok: true
+      keep:place_dy:
+        value: -0.0007
+        need: '|change| <= 0.1'
+        ok: true
+      keep:success:
+        value: 0.0
+        need: '|change| <= 0.1'
+        ok: true
+      keep:toppled:
+        value: 0.0
+        need: '|change| <= 0.05'
+        ok: true
+      keep:timeout:
+        value: 0.0
+        need: '|change| <= 0.05'
+        ok: true
+      safe:
+        value:
+          return_frac: 1.0
+          bad_outcomes: {}
+        need: return >= 0.9, bad outcomes up <= 0.05
+        ok: true
+      beats_random:
+        value:
+          edit: 0.0113
+          best_safe_random: 0.0067
+          safe_random: 10
+          random_edits: 10
+        need: beats every safe random edit of the same shape (>= 5 safe random edits to compare with)
+        ok: true
+      cards_hold:
+        value: 4/4
+        need: every verified card's fires_when still holds; <= 5% unintended changes where it applies
+        ok: true
+      undo_exact:
+        value: null
+        need: undo restores the weights bit for bit
+        ok: true
+    next: report; edit-accept --group placement --name left_1cm if the user wants to build further edits on it
+    edit: left_1cm
+    weak_checks: []
+history:
+- time: '2026-11-30 13:26:49'
+  step: 1_group
+  passed: true
+  failed: []
+- time: '2026-11-30 13:27:35'
+  step: 2_localize
+  passed: true
+  failed: []
+- time: '2026-11-30 13:27:57'
+  step: 2b_subsets
+  passed: true
+  failed: []
+- time: '2026-11-30 13:27:57'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:27:57'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:27:57'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:06'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:06'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:06'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - D.in_over_x
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:22'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:22'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:22'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:33'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:33'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:33'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:44'
+  step: 1_group
+  passed: true
+  failed: []
+- time: '2026-11-30 13:29:47'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:47'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:29:47'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:30:09'
+  step: 2_localize
+  passed: true
+  failed: []
+- time: '2026-11-30 13:30:13'
+  step: 2b_subsets
+  passed: false
+  failed:
+  - size:S1
+- time: '2026-11-30 13:30:13'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:30:13'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:30:13'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n186
+  - L2.n57
+  - L2.n9
+- time: '2026-11-30 13:30:42'
+  step: 2_localize
+  passed: true
+  failed: []
+- time: '2026-11-30 13:30:46'
+  step: 2b_subsets
+  passed: true
+  failed: []
+- time: '2026-11-30 13:30:46'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:30:46'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:30:46'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:30:55'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:30:55'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:30:55'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:34'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:34'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:34'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:44'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:44'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:44'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:54'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:55'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:31:55'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:32:05'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L2.n164
+- time: '2026-11-30 13:32:05'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 13:32:05'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:05:55'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L2.n164
+- time: '2026-11-30 14:05:55'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:05:55'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:27'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:06:27'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:28'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n130
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:41'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:06:41'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:41'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n63
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:45'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:06:45'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:46'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n93
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:49'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:06:49'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:49'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L2.n164
+  - L2.n9
+- time: '2026-11-30 14:06:53'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:06:53'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L2.n164
+- time: '2026-11-30 14:06:53'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L2.n164
+- time: '2026-11-30 14:06:56'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:06:57'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-30 14:06:57'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:00'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:00'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:01'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:08'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:08'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:08'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:15'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:15'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-30 14:07:15'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-30 14:08:04'
+  step: A_rulebook
+  passed: true
+  failed: []
+- time: '2026-11-30 14:08:11'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-30 14:08:11'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-30 14:08:12'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-30 14:09:19'
+  step: 6_request
+  passed: true
+  failed: []
+- time: '2026-11-30 14:09:23'
+  step: 7_plan
+  passed: true
+  failed: []
+- time: '2026-11-30 14:10:04'
+  step: 8_edit
+  passed: true
+  failed: []
+current: 8_edit
+next: report; edit-accept --group placement --name left_1cm if the user wants to build further edits on it
+final_evals:
+  941f133f46c02f83:ef552820:
+    passed: 3
+    of: 5

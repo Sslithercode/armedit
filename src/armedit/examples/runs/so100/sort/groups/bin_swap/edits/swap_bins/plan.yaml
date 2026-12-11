@@ -1,0 +1,5 @@
+ops:
+  - {op: flip_input, input: block_is_red, amount: 1, card: I.block_is_red}
+cards: [I.block_is_red]
+prediction: {red_to_right: 1.0, blue_to_left: 0.85, dropped: 0.0, timeout: 0.0, return_frac: 0.0}
+why: "Bin choice is read from the 0/1 block_is_red input (flipping it everywhere sends every red block right and every blue block left; flipping the only other 0/1 input, holding, does neither). A full flip (amount 1) makes the first layer read 1 - x, so the network treats red as blue and vice versa while grasping and carrying unchanged. Dose curve (select): amount 1 safe, red_to_right +1.0, blue_to_left +0.85, dropped/timeout +0; amounts near 0.5 are unsafe (timeouts) so only the full flip is used. return/wrong_bin are redefined by the request."

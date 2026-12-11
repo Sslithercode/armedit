@@ -1,0 +1,6 @@
+request: "Swap the bins: send red blocks to the right bin and blue blocks to the left bin, still picking up and placing reliably. The environment will now call every block 'wrong_bin' and the success/return numbers drop because of that, which is expected: those outcomes change meaning with this edit."
+change:
+  - {member: red_to_right, direction: increase, size: 0.9}
+  - {member: blue_to_left, direction: increase, size: 0.9}
+keep: [dropped, timeout, length]
+redefines: [wrong_bin, return]

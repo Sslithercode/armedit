@@ -1,0 +1,77 @@
+group: release_height
+weights: 1c12262d392346df
+members:
+  release_z:
+    explained_share_verified: {}
+    candidates:
+    - id: D.input.grip_up
+      kind: direction
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: 'how high the network thinks the grip is while holding the block (every encoding: joint angles, joint
+        targets, grip and block height)'
+      direction:
+        direction_layer: input
+        variable: grip_z
+        scope: holding == 1
+      new_unit: null
+      edit: shift
+      gate: holding
+      push: null
+      tags:
+      - clean
+      safe_range:
+      - -0.02
+      - 0.05
+      usable: true
+      held_out: null
+    - id: U.high_hold
+      kind: new_unit
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: holding the block with the grip more than ~5.5 cm above the table (pure detector, amount 0)
+      direction: null
+      new_unit:
+        layer: L1
+        intended: holding == 1 and grip_z > 0.055
+        action: shift
+        default_amount: 0
+        design_val:
+          mcc: 0.9819
+          off_target: 0.0
+          on_target: 0.98
+          share_on: 0.4419
+        explained_share: 'n/a: a new behavior, not part of what the network computed'
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out:
+        passed: true
+        failed: []
+        test:
+          mcc: 0.9808
+          off_target: 0.0
+          on_target: 0.9784
+          share_on: 0.434
+          states: 1046
+        val:
+          mcc: 0.9819
+          off_target: 0.0
+          on_target: 0.98
+          share_on: 0.4419
+          states: 998
+        how: the design check (detector vs the intended condition) on the test states; no rollouts
+subsets: {}
+gaps: []
+failure_modes: []
+final_eval:
+  version: 1c12262d392346df:1405a656
+  passed: 1
+  of: 1

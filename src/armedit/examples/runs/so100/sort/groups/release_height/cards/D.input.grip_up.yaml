@@ -1,0 +1,509 @@
+id: D.input.grip_up
+kind: direction
+direction_layer: input
+layer: input
+variable: grip_z
+scope: holding == 1
+direction_file: runs/so100/sort/groups/release_height/directions/D.input.grip_up.json
+mechanism:
+  release_z:
+    kind: direction
+    meaning: 'how high the network thinks the grip is while holding the block (every encoding: joint angles, joint
+      targets, grip and block height)'
+    verified: false
+    checks:
+      source: kinematic, not fitted; probe at input with min_r2 0.9 keeps q_wpitch/grip_z/block_z but drops the
+        elbow encodings (r2 0.585 / 0.499), and a shift of grip_z+block_z alone does not move the release (8.3-9.3
+        cm, timeouts up)
+coupling:
+  cand: D.input.grip_up
+  tags:
+  - clean
+  drives:
+  - release_z
+  touches_neighbors: []
+  effects:
+    release_z: -0.0399
+    success: -1.0
+    wrong_bin: 0.0
+    dropped: 0.0
+    length: 1.0891
+    release_x: 0.0238
+    release_y: -0.0089
+    return_frac: 0.0
+  how: direction removed (mean-ablated) everywhere vs single input dimensions removed the same way
+  effects_off_everywhere:
+    release_z: -0.0399
+    success: -1.0
+    wrong_bin: 0.0
+    dropped: 0.0
+    length: 1.0891
+    release_x: 0.0238
+    release_y: -0.0089
+    return_frac: 0.0
+  null_p90_everywhere:
+    release_z: 0.0352
+    success: 1.0
+    wrong_bin: 0.0
+    dropped: 0.0
+    length: 1.0891
+    release_x: 0.1186
+    release_y: 0.078
+  null_kind: single_input_dims
+  n_null: 23
+  neighbor_tolerance:
+    success: 0.1
+    wrong_bin: 0.05
+    dropped: 0.05
+    length: 0.25
+    release_x: 0.01
+    release_y: 0.01
+  firing_overlap_with_scopes: {}
+  compensation_rise_when_weakened_x0.6: {}
+  compensated_by: []
+weights:
+  coupling: 1c12262d392346df
+  sensitivity: 1c12262d392346df
+sensitivity:
+  cand: D.input.grip_up
+  op: shift
+  gate: holding
+  seeds: select
+  gate_norm: 1.0
+  gate_typical_activity: 1.0
+  amount_units: amounts are in the variable's units while the gate is on (amount / gate_norm x gate activity)
+  outputs: null
+  curve:
+  - value: 0.01
+    safe: true
+    usable_for:
+    - release_z
+    member_change:
+      release_z: -0.01
+    neighbor_change:
+      success: 0.0
+      wrong_bin: 0.0
+      dropped: 0.0
+      length: -0.0186
+      release_x: 0.0002
+      release_y: 0.0002
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      release_z: 1.0011
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      amount: 0.01
+      gate: 19
+      card: D.input.grip_up
+      gate_norm: 1.0
+  - value: 0.02
+    safe: true
+    usable_for:
+    - release_z
+    member_change:
+      release_z: -0.0199
+    neighbor_change:
+      success: 0.0
+      wrong_bin: 0.0
+      dropped: 0.0
+      length: -0.0371
+      release_x: 0.0007
+      release_y: 0.0001
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      release_z: 1.9949
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      amount: 0.02
+      gate: 19
+      card: D.input.grip_up
+      gate_norm: 1.0
+  - value: 0.03
+    safe: true
+    usable_for:
+    - release_z
+    member_change:
+      release_z: -0.03
+    neighbor_change:
+      success: 0.0
+      wrong_bin: 0.0
+      dropped: 0.0
+      length: -0.0565
+      release_x: 0.0015
+      release_y: -0.0002
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      release_z: 3.001
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      amount: 0.03
+      gate: 19
+      card: D.input.grip_up
+      gate_norm: 1.0
+  - value: 0.04
+    safe: true
+    usable_for:
+    - release_z
+    member_change:
+      release_z: -0.0397
+    neighbor_change:
+      success: 0.0
+      wrong_bin: 0.0
+      dropped: 0.0
+      length: -0.0762
+      release_x: 0.0024
+      release_y: -0.0007
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      release_z: 3.9733
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      amount: 0.04
+      gate: 19
+      card: D.input.grip_up
+      gate_norm: 1.0
+  - value: 0.05
+    safe: true
+    usable_for:
+    - release_z
+    member_change:
+      release_z: -0.0494
+    neighbor_change:
+      success: 0.0
+      wrong_bin: 0.0
+      dropped: 0.0
+      length: -0.0896
+      release_x: 0.0036
+      release_y: -0.0011
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      release_z: 4.9415
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      amount: 0.05
+      gate: 19
+      card: D.input.grip_up
+      gate_norm: 1.0
+  - value: 0.06
+    safe: false
+    usable_for: []
+    member_change:
+      release_z: -0.0443
+    neighbor_change:
+      success: -1.0
+      wrong_bin: 0.0
+      dropped: 0.0
+      length: 1.4203
+      release_x: 0.0168
+      release_y: -0.0484
+    return_frac: 0.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 1.0
+        change: 0.9
+    efficiency:
+      release_z: 0.0443
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      amount: 0.06
+      gate: 19
+      card: D.input.grip_up
+      gate_norm: 1.0
+  - value: -0.02
+    safe: true
+    usable_for:
+    - release_z
+    member_change:
+      release_z: 0.0194
+    neighbor_change:
+      success: 0.0
+      wrong_bin: 0.0
+      dropped: 0.0
+      length: 0.0375
+      release_x: -0.0001
+      release_y: -0.0072
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      release_z: 1.9408
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.1175
+      - -8.8608
+      - 7.7433
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      amount: -0.02
+      gate: 19
+      card: D.input.grip_up
+      gate_norm: 1.0
+  safe_range:
+  - -0.02
+  - 0.05
+  usable_for:
+  - release_z
+  usable_threshold:
+    release_z: 0.005
+  neighbor_tolerance:
+    success:
+      value: 0.1
+      source: tolerance in group.yaml
+    wrong_bin:
+      value: 0.05
+      source: tolerance in group.yaml
+    dropped:
+      value: 0.05
+      source: tolerance in group.yaml
+    length:
+      value: 0.25
+      source: tolerance in group.yaml
+    release_x:
+      value: 0.01
+      source: tolerance in group.yaml
+    release_y:
+      value: 0.01
+      source: tolerance in group.yaml
+  unsafe_values:
+  - 0.06
+observed_edits:
+- edit: lower_release
+  ops:
+  - op: shift
+    layer: input
+    card: D.input.grip_up
+    vector:
+    - 0.0
+    - 1.1175
+    - -8.8608
+    - 7.7433
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.1175
+    - -8.8608
+    - 7.7433
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    - 0.0
+    - 0.0
+    - 1.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    amount: 0.04
+    gate: 19
+    gate_norm: 1.0
+  effects_val:
+    release_z: -0.0398
+    success: 0.0
+    wrong_bin: 0.0
+    dropped: 0.0
+    length: -0.0917
+    release_x: 0.0028
+    release_y: -0.0007
+    return_frac: 1.0

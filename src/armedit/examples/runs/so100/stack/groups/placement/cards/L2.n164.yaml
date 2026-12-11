@@ -1,0 +1,77 @@
+id: L2.n164
+layer: L2
+units:
+- 164
+kind: single
+subsets:
+- S2
+localize:
+  place_dx:
+    effect: -0.0063
+    beats_null: false
+  place_dy:
+    effect: 0.0087
+    beats_null: true
+mechanism:
+  place_dy:
+    kind: multi_job
+    fires_when: block_z > 0.047 and over_x > -0.025 and rel_z > -0.045
+    matters_when: holding == 1
+    strength: null
+    meaning: block raised, near/over base in x
+    fire_threshold: 0.4443
+    verified: true
+    checks:
+      member: place_dy
+      unit: L2.n164
+      behavioral:
+        effect_off_everywhere: 0.0056
+        null_p90: 0.0043
+        p: 0.0024
+        other_effects:
+          place_dx: -0.0096
+          success: 0.0
+          toppled: 0.0
+          timeout: 0.0
+          return_frac: 1.0
+      fires_frac: 0.4099
+      firing_states_val: 482
+      val_states:
+        total: 1176
+        from_val_extra: 0
+      activation:
+        mcc: 0.838
+      condition:
+        tested: holding == 1
+        true_share: 1.0885
+        false_share: 0.0974
+        steps_condition_true: 0.5271
+      push:
+        Rotation: 0.326
+        Pitch: 0.277
+        Elbow: 0.153
+        Wrist_Pitch: -0.279
+        Wrist_Roll: -0.008
+        Jaw: 0.144
+      passed: true
+      failed: []
+      weak_checks: []
+    attempts: []
+weights:
+  mechanism: 941f133f46c02f83
+held_out:
+  place_dy:
+    passed: true
+    failed: []
+    test:
+      effect_off: 0.0087
+      p: 0.0
+      mcc: 0.75
+      true_share: 0.9231
+      false_share: 0.0479
+    val:
+      effect_off: 0.0056
+      p: 0.0024
+      mcc: 0.838
+      true_share: 1.0885
+      false_share: 0.0974

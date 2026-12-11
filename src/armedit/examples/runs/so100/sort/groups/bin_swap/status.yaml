@@ -1,0 +1,434 @@
+checkpoints:
+  1_group:
+    passed: true
+    time: '2026-12-01 11:32:04'
+    checks:
+      stable:red_to_right:
+        value: 0.0
+        need: <= 0.25 x goal 0.8 (absolute)
+        ok: true
+      stable:blue_to_left:
+        value: 0.0
+        need: <= 0.25 x goal 0.8 (absolute)
+        ok: true
+      related:red_to_right:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      related:blue_to_left:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      size:members:
+        value: 2
+        need: <= 4
+        ok: true
+      user_confirmed:
+        value: assumed
+        need: user or assumed
+        ok: true
+    next: localize --group bin_swap
+    values:
+      red_to_right:
+        mean: 0.0
+        se: 0.0
+        episodes_with_value: 22
+        scope_share_of_states: 1.0
+        metric_share_in_scope: 1.0
+      blue_to_left:
+        mean: 0.0
+        se: 0.0
+        episodes_with_value: 38
+        scope_share_of_states: 1.0
+        metric_share_in_scope: 1.0
+      dropped:
+        mean: 0.0
+        neighbor: true
+      timeout:
+        mean: 0.0167
+        neighbor: true
+      length:
+        mean: 104.4667
+        neighbor: true
+    info:
+      scope_union_share_of_states: 1.0
+      note: share of train states inside any member's scope; information only (not a gate)
+  3_mechanism:
+    passed: true
+    time: '2026-12-01 11:32:32'
+    checks:
+      I.block_is_red:
+        value: 'input: read directly by the first layer'
+        need: a mechanism card (verified, or unverified with evidence), a gap, or a failure-mode verdict
+        ok: true
+    next: coupling --group G --cand <id> for each candidate
+  4_coupling:
+    passed: true
+    time: '2026-12-01 11:32:32'
+    checks:
+      I.block_is_red:
+        value:
+        - shared
+        need: tagged, a gap, or a failure-mode verdict
+        ok: true
+    next: sensitivity --group G --cand <id> for each candidate
+  5_sensitivity:
+    passed: true
+    time: '2026-12-01 11:32:32'
+    checks:
+      I.block_is_red:
+        value:
+        - 0.0
+        - 0.25
+        need: a dose curve, a gap, or a failure-mode verdict
+        ok: true
+    next: group-rulebook --group bin_swap
+  2_localize:
+    passed: true
+    not_applicable: true
+    time: '2026-12-01 11:33:05'
+    checks: {}
+    reason: 'no candidates.json: this group is made only of new-unit (add_unit), direction and/or input (flip_input)
+      cards, so there is nothing to localize or split into subsets'
+    next: steps 3-5 on the new-unit / direction cards
+  2b_subsets:
+    passed: true
+    not_applicable: true
+    time: '2026-12-01 11:33:05'
+    checks: {}
+    reason: 'no candidates.json: this group is made only of new-unit (add_unit), direction and/or input (flip_input)
+      cards, so there is nothing to localize or split into subsets'
+    next: steps 3-5 on the new-unit / direction cards
+  A_rulebook:
+    passed: true
+    time: '2026-12-01 11:33:05'
+    checks:
+      reach:red_to_right:
+        value:
+          card: I.block_is_red
+          op: flip_input
+          gate: null
+          dose: 0.75
+          change: 1.0
+          change_abs: 1.0
+          safe_with_redefines:
+          - wrong_bin
+          - return
+        need: a safe dose-curve point of some card moves it by >= goal 0.8 (absolute change), or a recorded gap
+        ok: true
+      editable:red_to_right:
+        value: 1
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+      reach:blue_to_left:
+        value:
+          card: I.block_is_red
+          op: flip_input
+          gate: null
+          dose: 0.75
+          change: 0.8462
+          change_abs: 0.8462
+          safe_with_redefines:
+          - wrong_bin
+          - return
+        need: a safe dose-curve point of some card moves it by >= goal 0.8 (absolute change), or a recorded gap
+        ok: true
+      editable:blue_to_left:
+        value: 1
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+    next: final-eval --group bin_swap (once; do not revise cards after)
+    info:
+      explained_share_verified:
+        red_to_right: {}
+        blue_to_left: {}
+      note: verified cards' joint effect / whole layer off (both in scope); information only, not a gate
+  6_request:
+    passed: true
+    time: '2026-12-01 11:33:27'
+    checks:
+      change:red_to_right:
+        value: red_to_right
+        need: a member of bin_swap
+        ok: true
+      direction:red_to_right:
+        value: increase
+        need: increase|decrease
+        ok: true
+      change:blue_to_left:
+        value: blue_to_left
+        need: a member of bin_swap
+        ok: true
+      direction:blue_to_left:
+        value: increase
+        need: increase|decrease
+        ok: true
+      keep:dropped:
+        value: dropped
+        need: a member or neighbor
+        ok: true
+      keep:timeout:
+        value: timeout
+        need: a member or neighbor
+        ok: true
+      keep:length:
+        value: length
+        need: a member or neighbor
+        ok: true
+      redefines:wrong_bin:
+        value:
+          name: wrong_bin
+          also_in_keep: false
+          known: true
+        need: '"return" or a known outcome ([''dropped'', ''success'', ''timeout'', ''wrong_bin'']), not also in
+          keep (a redefined outcome changes on purpose)'
+        ok: true
+      redefines:return:
+        value:
+          name: return
+          also_in_keep: false
+          known: true
+        need: '"return" or a known outcome ([''dropped'', ''success'', ''timeout'', ''wrong_bin'']), not also in
+          keep (a redefined outcome changes on purpose)'
+        ok: true
+    next: write edits/swap_bins/plan.yaml (ops, cards, prediction) from the cards' dose curves, then plan-check
+    edit: swap_bins
+  7_plan:
+    passed: true
+    time: '2026-12-01 11:33:37'
+    checks:
+      op0:flip_input:I.block_is_red:
+        value:
+          safe_range:
+          - 0.0
+          - 0.25
+          safe_range_flipped:
+          - 0.75
+          - 1.0
+        need: amount 1.0 inside the card's safe range for this kind of edit
+        ok: true
+      op0:flip_input:I.block_is_red:redefines:
+        value:
+          dose_curve_redefines:
+          - wrong_bin
+          - return
+          request_redefines:
+          - wrong_bin
+          - return
+          not_in_request: []
+        need: the dose curve's safe range skipped only outcomes the request redefines (request.yaml redefines)
+        ok: true
+      redefined:wrong_bin:
+        value:
+          card: I.block_is_red
+          dose: 1.0
+          original: 0.0
+          edited: 0.9
+          change: 0.9
+        need: 'information: redefined by the request, not gated (dose curve, select episodes)'
+        ok: true
+      redefined:return:
+        value:
+          card: I.block_is_red
+          dose: 1.0
+          return_frac: 0.0
+        need: 'information: redefined by the request, not gated (dose curve, select episodes)'
+        ok: true
+      size:
+        value:
+          scaled_or_biased_units: 0
+          added_units: 0
+          flips:
+          - input I.block_is_red flipped by 1.0 (its first-layer column and the first layer's biases; no hidden
+            unit's own weights)
+        need: <= 5 scaled/biased units (more only for one coupled set); shift, add_unit and flip_input ops touch
+          no hidden unit's own weights and are not limited by the 5-unit rule (their size is checked against the
+          card's safe range)
+        ok: true
+      prediction:
+        value:
+          red_to_right: 1.0
+          blue_to_left: 0.85
+          dropped: 0.0
+          timeout: 0.0
+          return_frac: 0.0
+        need: a predicted change for every requested member, written before running
+        ok: true
+      user_approved:
+        value: assumed
+        need: user or assumed
+        ok: true
+    next: edit-check --group bin_swap --name swap_bins
+    edit: swap_bins
+  8_edit:
+    passed: true
+    time: '2026-12-01 11:34:03'
+    checks:
+      goal:red_to_right:
+        value:
+          measured: 1.0
+          requested_size: 0.9
+          direction: increase
+          tolerance: 0.15
+        need: increase by >= (1 - 0.15) x 0.9 = 0.765
+        ok: true
+      predicted:red_to_right:
+        value:
+          actual: 1.0
+          predicted: 1.0
+          compared_with: plan.yaml prediction
+        need: within 50% of the prediction
+        ok: true
+      goal:blue_to_left:
+        value:
+          measured: 0.9737
+          requested_size: 0.9
+          direction: increase
+          tolerance: 0.15
+        need: increase by >= (1 - 0.15) x 0.9 = 0.765
+        ok: true
+      predicted:blue_to_left:
+        value:
+          actual: 0.9737
+          predicted: 0.85
+          compared_with: plan.yaml prediction
+        need: within 50% of the prediction
+        ok: true
+      keep:dropped:
+        value: 0.0
+        need: '|change| <= 0.05 (tolerance in group.yaml)'
+        ok: true
+      keep:timeout:
+        value: 0.0
+        need: '|change| <= 0.05 (tolerance in group.yaml)'
+        ok: true
+      keep:length:
+        value: -0.0034
+        need: '|change| <= 0.25 (tolerance in group.yaml)'
+        ok: true
+      safe:
+        value:
+          return_frac: 0.0
+          bad_outcomes:
+            timeout:
+              original: 0.0167
+              edited: 0.0167
+              change: 0.0
+            wrong_bin:
+              original: 0.0
+              edited: 0.9833
+              change: 0.9833
+          redefines:
+          - wrong_bin
+          - return
+        need: 'return >= 0.9, bad outcomes up <= 0.05 (not gated, redefined by the request: [''wrong_bin'', ''return''])'
+        ok: true
+      redefined:wrong_bin:
+        value:
+          original: 0.0
+          edited: 0.9833
+          change: 0.9833
+        need: 'information: redefined by the request (request.yaml redefines), not gated'
+        ok: true
+      redefined:return:
+        value:
+          original: 0.9833
+          edited: 0.0
+          change: -0.9833
+          return_frac: 0.0
+        need: 'information: redefined by the request (request.yaml redefines), not gated'
+        ok: true
+      beats_random:
+        value:
+          edit: 1.0
+          best_safe_random: null
+          safe_random: 0
+          random_edits: 10
+          flip_input_baseline:
+          - holding
+        need: beats every safe random edit of the same shape (>= 5 safe random edits to compare with)
+        ok: true
+        weak: true
+        weak_reason: 'only 0 of 10 random edits were safe (< min_safe_random 5): too few to compare with; the random
+          baseline for flip_input is the other 0/1 inputs flipped at the same amount, and there is only 1 (< 5):
+          [''holding'']'
+      cards_hold:
+        value: 0/0
+        need: every verified card's fires_when still holds; <= 5% unintended changes where it applies; new units
+          in the plan still detect their intended condition
+        ok: true
+        weak: true
+        weak_reason: 'nothing to check: no verified card with a fires_when condition'
+      undo_exact:
+        value: null
+        need: undo restores the weights bit for bit
+        ok: true
+    next: report (say that beats_random, cards_hold are weak, not passed); edit-accept --group bin_swap --name swap_bins
+      if the user wants to build further edits on it
+    edit: swap_bins
+    weak_checks:
+    - beats_random
+    - cards_hold
+history:
+- time: '2026-12-01 11:32:04'
+  step: 1_group
+  passed: true
+  failed: []
+- time: '2026-12-01 11:32:18'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-12-01 11:32:18'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-12-01 11:32:18'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - I.block_is_red
+- time: '2026-12-01 11:32:32'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-12-01 11:32:32'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-12-01 11:32:32'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-12-01 11:33:05'
+  step: 2_localize
+  passed: true
+  not_applicable: true
+  failed: []
+- time: '2026-12-01 11:33:05'
+  step: 2b_subsets
+  passed: true
+  not_applicable: true
+  failed: []
+- time: '2026-12-01 11:33:05'
+  step: A_rulebook
+  passed: true
+  failed: []
+- time: '2026-12-01 11:33:27'
+  step: 6_request
+  passed: true
+  failed: []
+- time: '2026-12-01 11:33:37'
+  step: 7_plan
+  passed: true
+  failed: []
+- time: '2026-12-01 11:34:03'
+  step: 8_edit
+  passed: true
+  failed: []
+current: 8_edit
+next: report (say that beats_random, cards_hold are weak, not passed); edit-accept --group bin_swap --name swap_bins
+  if the user wants to build further edits on it
+final_evals:
+  1c12262d392346df:633edf39:
+    passed: 0
+    of: 0

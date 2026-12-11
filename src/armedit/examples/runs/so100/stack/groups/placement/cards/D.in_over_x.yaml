@@ -1,0 +1,508 @@
+id: D.in_over_x
+kind: direction
+direction_layer: input
+layer: input
+variable: over_x
+scope: holding == 1
+direction_file: runs/so100/stack/groups/placement/directions/D.in_over_x.json
+mechanism:
+  place_dx:
+    kind: direction
+    meaning: 'perceived block-minus-target offset in x (equivalently the perceived base x, opposite sign) while
+      holding: the policy steers the block until this reads ~0'
+    verified: true
+    checks:
+      probe: 1.0
+      metric: r2
+      best_single_neuron: input.n25
+      best_single_score: 1.0
+      stored_as_direction: false
+      remove_direction_score: 1.1827
+      remove_random_direction_score: 0.5048
+      used_beyond_random: true
+      null_kind: single_input_dims
+      states:
+        train: 2533
+        val: 605
+weights:
+  mechanism: 941f133f46c02f83
+  coupling: 941f133f46c02f83
+  sensitivity: 941f133f46c02f83
+coupling:
+  cand: D.in_over_x
+  tags:
+  - clean
+  drives:
+  - place_dy
+  touches_neighbors: []
+  effects_off_everywhere:
+    place_dx: 0.0266
+    place_dy: -0.0141
+    success: -0.9
+    toppled: 0.0
+    timeout: 0.9
+    return_frac: 0.1
+  null_p90_everywhere:
+    place_dx: 0.0689
+    place_dy: 0.0069
+    success: 1.0
+    toppled: 0.09
+    timeout: 1.0
+  firing_overlap_with_scopes: {}
+  compensation_rise_when_weakened_x0.6: {}
+  compensated_by: []
+  how: direction removed (mean-ablated) everywhere vs random directions
+sensitivity:
+  cand: D.in_over_x
+  op: shift
+  gate: holding
+  seeds: select
+  gate_norm: 1.0
+  gate_typical_activity: 1.0
+  amount_units: amounts are in the variable's units while the gate is on (amount / gate_norm x gate activity)
+  outputs: null
+  curve:
+  - value: -0.005
+    safe: true
+    usable_for:
+    - place_dx
+    member_change:
+      place_dx: 0.0053
+      place_dy: 0.0006
+    neighbor_change:
+      success: 0.0
+      toppled: 0.0
+      timeout: 0.0
+    return_frac: 1.0
+    bad_outcomes: {}
+    efficiency:
+      place_dx: 0.5323
+      place_dy: 0.0642
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - 1.0
+      - 0.0
+      - -0.0
+      amount: -0.005
+      gate: 21
+      card: D.in_over_x
+      gate_norm: 1.0
+  - value: -0.0075
+    safe: true
+    usable_for:
+    - place_dx
+    member_change:
+      place_dx: 0.0069
+      place_dy: -0.0006
+    neighbor_change:
+      success: 0.0
+      toppled: 0.0
+      timeout: 0.0
+    return_frac: 1.0
+    bad_outcomes: {}
+    efficiency:
+      place_dx: 0.6881
+      place_dy: 0.0649
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - 1.0
+      - 0.0
+      - -0.0
+      amount: -0.0075
+      gate: 21
+      card: D.in_over_x
+      gate_norm: 1.0
+  - value: -0.01
+    safe: true
+    usable_for:
+    - place_dx
+    member_change:
+      place_dx: 0.0102
+      place_dy: 0.0003
+    neighbor_change:
+      success: 0.0
+      toppled: 0.0
+      timeout: 0.0
+    return_frac: 1.0
+    bad_outcomes: {}
+    efficiency:
+      place_dx: 1.0241
+      place_dy: 0.0286
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - 1.0
+      - 0.0
+      - -0.0
+      amount: -0.01
+      gate: 21
+      card: D.in_over_x
+      gate_norm: 1.0
+  - value: -0.0125
+    safe: true
+    usable_for:
+    - place_dx
+    member_change:
+      place_dx: 0.0132
+      place_dy: -0.0004
+    neighbor_change:
+      success: -0.05
+      toppled: 0.05
+      timeout: 0.0
+    return_frac: 0.95
+    bad_outcomes:
+      toppled:
+        original: 0.0
+        edited: 0.05
+        change: 0.05
+    efficiency:
+      place_dx: 0.2635
+      place_dy: 0.0079
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - 1.0
+      - 0.0
+      - -0.0
+      amount: -0.0125
+      gate: 21
+      card: D.in_over_x
+      gate_norm: 1.0
+  - value: -0.015
+    safe: false
+    usable_for: []
+    member_change:
+      place_dx: 0.0164
+      place_dy: -0.0017
+    neighbor_change:
+      success: -0.15
+      toppled: 0.05
+      timeout: 0.1
+    return_frac: 0.85
+    bad_outcomes:
+      timeout:
+        original: 0.0
+        edited: 0.1
+        change: 0.1
+      toppled:
+        original: 0.0
+        edited: 0.05
+        change: 0.05
+    efficiency:
+      place_dx: 0.1096
+      place_dy: 0.0116
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - 1.0
+      - 0.0
+      - -0.0
+      amount: -0.015
+      gate: 21
+      card: D.in_over_x
+      gate_norm: 1.0
+  - value: 0.005
+    safe: true
+    usable_for: []
+    member_change:
+      place_dx: -0.004
+      place_dy: -0.0007
+    neighbor_change:
+      success: 0.0
+      toppled: 0.0
+      timeout: 0.0
+    return_frac: 1.0
+    bad_outcomes: {}
+    efficiency:
+      place_dx: 0.4014
+      place_dy: 0.0741
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - 1.0
+      - 0.0
+      - -0.0
+      amount: 0.005
+      gate: 21
+      card: D.in_over_x
+      gate_norm: 1.0
+  - value: 0.01
+    safe: true
+    usable_for:
+    - place_dx
+    member_change:
+      place_dx: -0.0097
+      place_dy: -0.001
+    neighbor_change:
+      success: 0.0
+      toppled: 0.0
+      timeout: 0.0
+    return_frac: 1.0
+    bad_outcomes: {}
+    efficiency:
+      place_dx: 0.9682
+      place_dy: 0.1025
+    ops:
+    - op: shift
+      layer: input
+      vector:
+      - 0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - -0.0
+      - 0.0
+      - -0.0
+      - -1.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - 0.0
+      - -0.0
+      - -0.0
+      - 1.0
+      - 0.0
+      - -0.0
+      amount: 0.01
+      gate: 21
+      card: D.in_over_x
+      gate_norm: 1.0
+  safe_range:
+  - -0.0125
+  - 0.01
+  usable_for:
+  - place_dx
+  unsafe_values:
+  - -0.015
+held_out:
+  place_dx:
+    passed: true
+    failed: []
+    test:
+      probe: 1.0
+      metric: r2
+      remove_direction_score: 1.358
+      remove_random_direction_score: 0.5342
+      used_beyond_random: true
+      null_kind: single_input_dims
+    val:
+      probe: 1.0
+      metric: r2
+      remove_direction_score: 1.1827
+      remove_random_direction_score: 0.5048
+      used_beyond_random: true
+      null_kind: single_input_dims
+observed_edits:
+- edit: left_1cm
+  ops:
+  - op: shift
+    layer: input
+    card: D.in_over_x
+    vector:
+    - 0.0
+    - 0.0
+    - -0.0
+    - 0.0
+    - -0.0
+    - -0.0
+    - -0.0
+    - 0.0
+    - -0.0
+    - 0.0
+    - -0.0
+    - -0.0
+    - -0.0
+    - -0.0
+    - -0.0
+    - -0.0
+    - 0.0
+    - -0.0
+    - -1.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - -0.0
+    - -0.0
+    - 1.0
+    - 0.0
+    - -0.0
+    amount: -0.01
+    gate: 21
+    gate_norm: 1.0
+  effects_val:
+    place_dx: 0.0113
+    place_dy: -0.0007
+    success: 0.0
+    toppled: 0.0
+    timeout: 0.0
+    return_frac: 1.0

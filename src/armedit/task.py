@@ -44,14 +44,14 @@ class Task:
 
     def __init__(self, source, workspace=None):
         self.workspace = Path(workspace).resolve() if workspace is not None else None
-        self.path, self.mod, self.spec = None, None, None
+        self.path, self.mod, self.spec, self.source_file = None, None, None, None
         if _is_adapter_path(source):
             self._load_adapter(Path(source).resolve())
             self.ref = str(self.path)
         else:
             if isinstance(source, str):
-                from .registry import get_task
-                source = get_task(source, self.workspace)
+                from .registry import get_task_with_source
+                source, self.source_file = get_task_with_source(source, self.workspace)
             self._load_spec(source)
             self.ref = source.key
 

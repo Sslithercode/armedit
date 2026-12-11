@@ -1,0 +1,72 @@
+id: L1.n63
+layer: L1
+units:
+- 63
+kind: single
+subsets:
+- S1
+localize:
+  place_dx:
+    effect: 0.0065
+    beats_null: true
+  place_dy:
+    effect: 0.0106
+    beats_null: false
+mechanism:
+  place_dx:
+    kind: multi_job
+    fires_when: block_z > 0.059
+    matters_when: holding == 1
+    strength: null
+    meaning: block lifted high (carry)
+    fire_threshold: 0.4375
+    verified: true
+    checks:
+      member: place_dx
+      unit: L1.n63
+      behavioral:
+        effect_off_everywhere: 0.0072
+        null_p90: 0.0028
+        p: 0.0
+        other_effects:
+          place_dy: 0.0111
+          success: -0.0333
+          toppled: 0.0
+          timeout: 0.0333
+          return_frac: 0.9667
+      fires_frac: 0.3622
+      firing_states_val: 426
+      val_states:
+        total: 1176
+        from_val_extra: 0
+      activation:
+        mcc: 0.8578
+      condition:
+        tested: holding == 1
+        true_share: 0.9157
+        false_share: 0.1159
+        steps_condition_true: 0.5053
+      push: null
+      passed: true
+      failed: []
+      weak_checks: []
+    attempts: []
+weights:
+  mechanism: 941f133f46c02f83
+held_out:
+  place_dx:
+    passed: false
+    failed:
+    - behavioral
+    test:
+      effect_off: 0.0053
+      p: 0.0148
+      mcc: 0.8172
+      true_share: 1.5005
+      false_share: -0.1308
+    val:
+      effect_off: 0.0072
+      p: 0.0
+      mcc: 0.8578
+      true_share: 0.9157
+      false_share: 0.1159

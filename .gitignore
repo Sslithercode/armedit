@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 SDP/
 runs/
+!src/armedit/examples/runs/
 mujoco_menagerie/
 dashboard/saved/
 dashboard/agent_runs/

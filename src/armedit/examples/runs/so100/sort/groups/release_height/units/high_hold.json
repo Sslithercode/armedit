@@ -1,0 +1,4 @@
+{"op": "add_unit", "layer": "L1", "name": "high_hold", "card": "U.high_hold",
+ "detector": {"terms": {"grip_z": 1.0}, "bias": -0.055, "shape": "step", "sharpness": 100, "gate": "holding"},
+ "action": {"shift": {"vector": {"n0": 1.0}}},
+ "amount": 0}

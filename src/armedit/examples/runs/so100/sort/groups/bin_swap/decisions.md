@@ -1,0 +1,3 @@
+- 2026-12-01 11:32: group.yaml not confirmed by the user (unattended run); assumed as written
+- 2026-12-01 11:33: final-eval ran for group version 1c12262d392346df:633edf39: 0/0 held out
+- 2026-12-01 11:33: edit plan swap_bins not approved by the user (unattended run); assumed

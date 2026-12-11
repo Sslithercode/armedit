@@ -1,0 +1,4 @@
+request: "place the red block 1 cm off-centre toward the robot's left (seen from behind; = +x world), still on top of the blue block, stacking reliably, without knocking the base over"
+change:
+  - {member: place_dx, direction: increase, size: 0.01}
+keep: [place_dy, success, toppled, timeout]

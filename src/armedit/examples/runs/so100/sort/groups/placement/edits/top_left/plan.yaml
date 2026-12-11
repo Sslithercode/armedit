@@ -1,0 +1,19 @@
+ops:
+  - {op: shift, layer: L1, card: D.L1.red_x, vector: {file: runs/so100/sort/groups/placement/directions/D.L1.red_x.json}, amount: -0.15, gate: n198}
+  - {op: shift, layer: L1, card: D.L1.red_reach, vector: {file: runs/so100/sort/groups/placement/directions/D.L1.red_reach.json}, amount: -0.06, gate: n198}
+  - {op: shift, layer: L1, card: D.L1.blue_x, vector: {file: runs/so100/sort/groups/placement/directions/D.L1.blue_x.json}, amount: -0.22, gate: n35}
+cards: [D.L1.red_x, D.L1.red_reach, D.L1.blue_x]
+# sum of the single dose curves (select episodes, release point in metres); written before plan-check
+prediction: {red_release_x: 0.0115, red_release_y: -0.0385, blue_release_x: 0.026, blue_release_y: -0.0295, success: 0.0, wrong_bin: 0.0, dropped: 0.0, return_frac: 1.0}
+why: >
+  The release point is a quantity spread over L1, not a unit, so this is a shift edit: make the network read
+  its grip as further right / closer than it is (per colour) so its own loop carries the block further
+  left / further out. The two bins need different joint-space moves (left bin: the corner is straight
+  outward, a reach change; right bin: the corner is along the base swing, a rotation), so each colour gets
+  its own direction, gated by an L1 unit that is on only while carrying that colour
+  (n198 ~ carrying red, AUC 0.998; n35 ~ carrying blue, AUC 0.974). red_x alone tops out at ~1 cm safely
+  (-0.2), so red uses red_x + red_reach; blue_x alone moves blue along (+x,-y) almost 1:1.
+  blue_x -0.22 sits inside its safe range [-0.25, 0.03]; red_reach -0.06 is at the edge of its safe range
+  [-0.06, 0] (-0.08 unsafe), red_x -0.15 inside [-0.2, 0.1]. Exploratory run on select episodes
+  (run --edit, same ops) landed red blocks at (+2.9, -3.3) cm and blue at (+2.7, -2.9) cm from the bin centre.
+  Entangled card red_reach touches success/length: both are in keep.

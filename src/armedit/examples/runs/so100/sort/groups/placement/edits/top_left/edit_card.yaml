@@ -1,0 +1,165 @@
+request:
+  request: 'place blocks ~3 cm toward the top-left corner of their bin (as seen from behind the robot: +3 cm toward
+    the robot''s left = +x, 3 cm further from the robot = -y), still picking up reliably and sorting red->left,
+    blue->right'
+  change:
+  - member: red_release_x
+    direction: increase
+    size: 0.03
+  - member: red_release_y
+    direction: decrease
+    size: 0.03
+  - member: blue_release_x
+    direction: increase
+    size: 0.03
+  - member: blue_release_y
+    direction: decrease
+    size: 0.03
+  keep:
+  - success
+  - wrong_bin
+  - dropped
+  - length
+plan:
+  ops:
+  - op: shift
+    layer: L1
+    card: D.L1.red_x
+    vector:
+      file: runs/so100/sort/groups/placement/directions/D.L1.red_x.json
+    amount: -0.15
+    gate: n198
+  - op: shift
+    layer: L1
+    card: D.L1.red_reach
+    vector:
+      file: runs/so100/sort/groups/placement/directions/D.L1.red_reach.json
+    amount: -0.06
+    gate: n198
+  - op: shift
+    layer: L1
+    card: D.L1.blue_x
+    vector:
+      file: runs/so100/sort/groups/placement/directions/D.L1.blue_x.json
+    amount: -0.22
+    gate: n35
+  cards:
+  - D.L1.red_x
+  - D.L1.red_reach
+  - D.L1.blue_x
+  prediction:
+    red_release_x: 0.0115
+    red_release_y: -0.0385
+    blue_release_x: 0.026
+    blue_release_y: -0.0295
+    success: 0.0
+    wrong_bin: 0.0
+    dropped: 0.0
+    return_frac: 1.0
+  why: 'The release point is a quantity spread over L1, not a unit, so this is a shift edit: make the network read
+    its grip as further right / closer than it is (per colour) so its own loop carries the block further left /
+    further out. The two bins need different joint-space moves (left bin: the corner is straight outward, a reach
+    change; right bin: the corner is along the base swing, a rotation), so each colour gets its own direction, gated
+    by an L1 unit that is on only while carrying that colour (n198 ~ carrying red, AUC 0.998; n35 ~ carrying blue,
+    AUC 0.974). red_x alone tops out at ~1 cm safely (-0.2), so red uses red_x + red_reach; blue_x alone moves blue
+    along (+x,-y) almost 1:1. blue_x -0.22 sits inside its safe range [-0.25, 0.03]; red_reach -0.06 is at the edge
+    of its safe range [-0.06, 0] (-0.08 unsafe), red_x -0.15 inside [-0.2, 0.1]. Exploratory run on select episodes
+    (run --edit, same ops) landed red blocks at (+2.9, -3.3) cm and blue at (+2.7, -2.9) cm from the bin centre.
+    Entangled card red_reach touches success/length: both are in keep.
+
+    '
+effects_val:
+  red_release_x: 0.021
+  red_release_y: -0.0349
+  blue_release_x: 0.0278
+  blue_release_y: -0.0243
+  success: -0.0169
+  wrong_bin: 0.0
+  dropped: 0.0
+  length: 0.0873
+  return_frac: 0.9831
+checks:
+  goal:red_release_x:
+    value: 0.021
+    need: increase by >= 0.03
+    ok: false
+  predicted:red_release_x:
+    value:
+      actual: 0.021
+      predicted: 0.0115
+    need: within 50% of the prediction
+    ok: false
+  goal:red_release_y:
+    value: -0.0349
+    need: decrease by >= 0.03
+    ok: true
+  predicted:red_release_y:
+    value:
+      actual: -0.0349
+      predicted: -0.0385
+    need: within 50% of the prediction
+    ok: true
+  goal:blue_release_x:
+    value: 0.0278
+    need: increase by >= 0.03
+    ok: false
+  predicted:blue_release_x:
+    value:
+      actual: 0.0278
+      predicted: 0.026
+    need: within 50% of the prediction
+    ok: true
+  goal:blue_release_y:
+    value: -0.0243
+    need: decrease by >= 0.03
+    ok: false
+  predicted:blue_release_y:
+    value:
+      actual: -0.0243
+      predicted: -0.0295
+    need: within 50% of the prediction
+    ok: true
+  keep:success:
+    value: -0.0169
+    need: '|change| <= 0.1'
+    ok: true
+  keep:wrong_bin:
+    value: 0.0
+    need: '|change| <= 0.05'
+    ok: true
+  keep:dropped:
+    value: 0.0
+    need: '|change| <= 0.05'
+    ok: true
+  keep:length:
+    value: 0.0873
+    need: '|change| <= 0.25'
+    ok: true
+  safe:
+    value:
+      return_frac: 0.9831
+      bad_outcomes:
+        timeout:
+          original: 0.0167
+          edited: 0.0333
+          change: 0.0167
+    need: return >= 0.9, bad outcomes up <= 0.05
+    ok: true
+  beats_random:
+    value:
+      edit: 0.021
+      best_safe_random: 0.0106
+      safe_random: 2
+    need: beats every safe random edit of the same shape
+    ok: true
+  cards_hold:
+    value: 0/0
+    need: every verified card's fires_when still holds; <= 5% unintended changes where it applies
+    ok: true
+  undo_exact:
+    value: null
+    need: undo restores the weights bit for bit
+    ok: true
+card_checks: []
+passed: false
+base_weights: 1c12262d392346df

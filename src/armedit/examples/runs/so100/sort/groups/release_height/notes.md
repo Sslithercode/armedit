@@ -1,0 +1,5 @@
+- L1 probe grip_z (holding, keep x/y/colour; r2 .99999, 35 units): shift +0.01..0.035 moves release_z only 0.084 -> 0.081, xy drifts, timeouts up. verdict: not the handle.
+- input shift grip_z+block_z alone (+0.02..0.05): release_z 0.083-0.093, success falls to 35%. verdict: network reads height from joint angles, not grip_z.
+- add_unit push down (L1 detector holding & z>5.5 cm, L2 push Pitch/Elbow/Wrist lowering direction): 0.5-4 -> release 8.2-7.0 cm; 8+ saturates the elbow, never reaches the bin. verdict: fights the loop, rejected.
+- input shift along the kinematic "grip up" direction on q, c, grip_z, block_z, when holding (+0.02/+0.035/+0.05 m): release 6.4/4.8/3.4 cm, success 90% = base, dx/dy < 0.5 cm. verdict: direction card D.input.grip_up.
+- retired U.high_hold (detector from the rejected push-down attempt, not used by the edit) to cards/_retired so it is not offered as a slider; its final-eval row stays in the record.

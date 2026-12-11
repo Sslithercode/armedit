@@ -151,6 +151,9 @@ def code_hash(task):
                 files.add(p)
     else:
         h.update(task.name.encode())
+        src = getattr(task, "source_file", None)
+        if src is not None:           # a workspace task file: editing it changes the cache key
+            h.update(Path(src).read_bytes())
     for p in sorted(files):
         if p.exists():
             h.update(str(p.name).encode())

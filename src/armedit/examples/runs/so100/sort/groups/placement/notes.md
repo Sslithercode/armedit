@@ -1,0 +1,5 @@
+- localize: single units explain little (release point is distributed) -> directions. verdict: direction edit.
+- input-layer shifts gated by holding (grip_dx/dy, reach, azimuth, c_rot, q_rot, grip_x, block_is_red): every colour-independent shift moves the two bins in mirror-symmetric ways (rotation-like); +3/-3 cm for both bins cannot be reached (lstsq residual large). verdict: needs colour-specific gating.
+- L1 shifts scoped per colour (run with when carry_red/carry_blue): blue grip_dx direction -0.1 -> blue lands (+2.7,-2.7); red needs dx + reach. verdict: use gates n198 (carry red, AUC .998) / n35 (carry blue, AUC .974).
+- L1 reach/azimuth directions scoped to all carrying (17 units at min_r2 .9): no effect. verdict: those encodings are incomplete; min_r2 .5 per colour works.
+- combo e4 (red_x -0.15, red_reach -0.06 @n198, blue_x -0.22 @n35): select lands red (2.9,-3.3) blue (2.7,-2.9); val lands red (2.9,-3.3) blue (3.0,-2.9), success 96.7% vs 98.3%, wrong bin 0.

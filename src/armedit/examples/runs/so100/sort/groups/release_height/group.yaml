@@ -1,0 +1,35 @@
+name: release_height
+goal_size: 0.035           # metres: the user asks for the block to be let go ~3-4 cm lower
+# How high the gripper is when it lets go of the block (grip point height above the table on the last step
+# the block is held; adapter METRIC release_z). On the real arm the block drops from ~7 cm and bounces.
+members:
+  - name: release_z
+    metric: release_z
+    scope: "holding == 1"
+    change: absolute
+    goal_size: 0.035
+    min_effect: 0.005
+    targets: [Pitch, Elbow, Wrist_Pitch]
+neighbors:
+  - name: success
+    metric: return
+    tolerance: 0.1
+  - name: wrong_bin
+    metric: "outcome: wrong_bin"
+    change: absolute
+    tolerance: 0.05
+  - name: dropped
+    metric: "outcome: dropped"
+    change: absolute
+    tolerance: 0.05
+  - name: length
+    metric: length
+    tolerance: 0.25
+  - name: release_x
+    metric: release_dx
+    change: absolute
+    tolerance: 0.01
+  - name: release_y
+    metric: release_dy
+    change: absolute
+    tolerance: 0.01

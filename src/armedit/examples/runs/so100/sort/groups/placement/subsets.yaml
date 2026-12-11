@@ -1,0 +1,28 @@
+subsets:
+  S1:
+    members:
+    - blue_release_x
+    - blue_release_y
+    candidates:
+    - L1.n1
+    - L1.n154
+    - L1.n2
+    - L1.n204
+    - L1.n57
+  S2:
+    members:
+    - red_release_x
+    candidates:
+    - L1.n219
+    - L2.n121+n219
+  S3:
+    members:
+    - red_release_y
+    candidates:
+    - L1.n43
+    - L2.n121+n219
+crossing_candidates:
+  L2.n121+n219:
+  - S2
+  - S3
+link_rule: members linked when they share >= 2 candidates

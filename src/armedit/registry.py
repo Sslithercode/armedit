@@ -41,9 +41,13 @@ def _from_adapter(mod, path: Path) -> TaskSpec | None:
 def _workspace_tasks(workspace: Path) -> list[tuple[Path, TaskSpec]]:
     out = []
     for f in sorted((Path(workspace) / "tasks").glob("*.py")):
-        spec = importlib.util.spec_from_file_location(f"armedit_ws_task_{f.stem}", f)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        try:
+            spec = importlib.util.spec_from_file_location(f"armedit_ws_task_{f.stem}", f)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        except Exception as e:     # one broken task file must not hide every other task
+            warnings.warn(f"{f}: could not be imported ({type(e).__name__}: {e}); skipping this file", stacklevel=3)
+            continue
         t = getattr(mod, "TASK", None)
         if not isinstance(t, TaskSpec) and hasattr(mod, "NAME") and hasattr(mod, "make_env"):
             t = _from_adapter(mod, f)
@@ -52,19 +56,29 @@ def _workspace_tasks(workspace: Path) -> list[tuple[Path, TaskSpec]]:
     return out
 
 
-def tasks(workspace: Path | None = None) -> dict[str, TaskSpec]:
-    reg = _builtin_tasks()
+def tasks_with_sources(workspace: Path | None = None) -> tuple[dict[str, TaskSpec], dict[str, Path]]:
+    """The task registry plus {key: source file} for the tasks that came from a workspace task file."""
+    reg, src = _builtin_tasks(), {}
     if workspace is not None:
         for f, t in _workspace_tasks(workspace):
             if t.key in reg:
-                warnings.warn(f"{f}: task {t.key!r} is already registered; ignoring this file", stacklevel=2)
+                warnings.warn(f"{f}: task {t.key!r} is already registered; ignoring this file", stacklevel=3)
             else:
                 reg[t.key] = t
-    return reg
+                src[t.key] = f
+    return reg, src
+
+
+def tasks(workspace: Path | None = None) -> dict[str, TaskSpec]:
+    return tasks_with_sources(workspace)[0]
+
+
+def get_task_with_source(name: str, workspace: Path | None = None) -> tuple[TaskSpec, Path | None]:
+    reg, src = tasks_with_sources(workspace)
+    if name not in reg:
+        raise KeyError(f"unknown task {name!r}; registered: {', '.join(sorted(reg))}")
+    return reg[name], src.get(name)
 
 
 def get_task(name: str, workspace: Path | None = None) -> TaskSpec:
-    reg = tasks(workspace)
-    if name not in reg:
-        raise KeyError(f"unknown task {name!r}; registered: {', '.join(sorted(reg))}")
-    return reg[name]
+    return get_task_with_source(name, workspace)[0]

@@ -1,0 +1,31 @@
+name: bin_swap
+goal_size: 0.8             # share of blocks of a colour that end in a given bin (0..1)
+# Which bin each colour's block ends up in (whole episode; scope = every step).
+# wrongbin_red  = 1 if a red block ended resting in the RIGHT bin (NaN on blue episodes)
+# wrongbin_blue = 1 if a blue block ended resting in the LEFT bin (NaN on red episodes)
+# Today both are ~0 (red -> left, blue -> right); the requested swap takes both to ~1.
+members:
+  - name: red_to_right
+    metric: wrongbin_red
+    change: absolute
+    goal_size: 0.8
+    min_effect: 0.2
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+  - name: blue_to_left
+    metric: wrongbin_blue
+    change: absolute
+    goal_size: 0.8
+    min_effect: 0.2
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+neighbors:
+  - name: dropped
+    metric: "outcome: dropped"
+    change: absolute
+    tolerance: 0.05
+  - name: timeout
+    metric: "outcome: timeout"
+    change: absolute
+    tolerance: 0.05
+  - name: length
+    metric: length
+    tolerance: 0.25

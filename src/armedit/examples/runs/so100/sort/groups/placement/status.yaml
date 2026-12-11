@@ -1,0 +1,1072 @@
+checkpoints:
+  1_group:
+    passed: true
+    time: '2026-11-29 15:07:35'
+    checks:
+      stable:red_release_x:
+        value: 0.0
+        need: <= 0.25 x goal 0.03 (absolute)
+        ok: true
+      stable:red_release_y:
+        value: 0.0
+        need: <= 0.25 x goal 0.03 (absolute)
+        ok: true
+      stable:blue_release_x:
+        value: 0.0
+        need: <= 0.25 x goal 0.03 (absolute)
+        ok: true
+      stable:blue_release_y:
+        value: 0.0
+        need: <= 0.25 x goal 0.03 (absolute)
+        ok: true
+      related:red_release_x:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      related:red_release_y:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      related:blue_release_x:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      related:blue_release_y:
+        value: 1.0
+        need: '>= 0.1 state overlap or a shared target'
+        ok: true
+      size:scope_union:
+        value: 0.4191
+        need: <= 0.6
+        ok: true
+      size:members:
+        value: 4
+        need: <= 4
+        ok: true
+      user_confirmed:
+        value: assumed
+        need: user or assumed
+        ok: true
+    next: localize --group placement
+    values:
+      red_release_x:
+        mean: -0.0007
+        se: 0.0
+        episodes_with_value: 22
+        scope_share_of_states: 0.2183
+        metric_share_in_scope: 0.5171
+      red_release_y:
+        mean: -0.0015
+        se: 0.0
+        episodes_with_value: 22
+        scope_share_of_states: 0.2183
+        metric_share_in_scope: 0.5171
+      blue_release_x:
+        mean: 0.0007
+        se: 0.0
+        episodes_with_value: 37
+        scope_share_of_states: 0.2008
+        metric_share_in_scope: 0.5299
+      blue_release_y:
+        mean: -0.0016
+        se: 0.0
+        episodes_with_value: 37
+        scope_share_of_states: 0.2008
+        metric_share_in_scope: 0.5299
+      success:
+        mean: 0.9833
+        neighbor: true
+      wrong_bin:
+        mean: 0.0
+        neighbor: true
+      dropped:
+        mean: 0.0
+        neighbor: true
+      length:
+        mean: 104.4667
+        neighbor: true
+  2_localize:
+    passed: false
+    time: '2026-11-29 15:09:26'
+    checks:
+      has_candidate:red_release_x:
+        value: 2
+        need: '>= 1'
+        ok: true
+      explained:red_release_x:
+        value: 0.442
+        need: '>= 0.3 (best layer)'
+        ok: true
+      has_candidate:red_release_y:
+        value: 2
+        need: '>= 1'
+        ok: true
+      explained:red_release_y:
+        value: 2.8966
+        need: '>= 0.3 (best layer)'
+        ok: true
+      has_candidate:blue_release_x:
+        value: 4
+        need: '>= 1'
+        ok: true
+      explained:blue_release_x:
+        value: 0.006
+        need: '>= 0.3 (best layer)'
+        ok: false
+      has_candidate:blue_release_y:
+        value: 3
+        need: '>= 1'
+        ok: true
+      explained:blue_release_y:
+        value: -0.0112
+        need: '>= 0.3 (best layer)'
+        ok: false
+      size:candidates:
+        value: 8
+        need: <= 20
+        ok: true
+    next: 'spread-out behavior: try `probe` for directions, a lower --min-corr for larger sets, more --top; if still
+      nothing, `gap --group G --unit <member> --reason ...` and continue'
+  2b_subsets:
+    passed: true
+    time: '2026-11-29 15:10:01'
+    checks:
+      all_assigned:
+        value: 8
+        need: == 8
+        ok: true
+      crossing_listed:
+        value: 1
+        need: listed
+        ok: true
+      size:S1:
+        value: 5
+        need: <= 8
+        ok: true
+      size:S2:
+        value: 2
+        need: <= 8
+        ok: true
+      size:S3:
+        value: 2
+        need: <= 8
+        ok: true
+    next: 'per subset, steps 3-5: check-rule --group G --member M --unit U (or set-type), then coupling, sensitivity'
+  3_mechanism:
+    passed: true
+    time: '2026-11-29 15:18:46'
+    checks:
+      L1.n1:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n154:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n2:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n204:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n219:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n43:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L1.n57:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+      L2.n121+n219:
+        value: saved, unverified
+        need: a mechanism card (verified, or unverified with evidence), or a gap
+        ok: true
+    next: coupling --group G --cand <id> for each candidate
+  4_coupling:
+    passed: true
+    time: '2026-11-29 15:18:46'
+    checks:
+      L1.n1:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n154:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n2:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n204:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n219:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n43:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L1.n57:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+      L2.n121+n219:
+        value: gap
+        need: tagged, or a gap
+        ok: true
+    next: sensitivity --group G --cand <id> for each candidate
+  5_sensitivity:
+    passed: true
+    time: '2026-11-29 15:18:46'
+    checks:
+      L1.n1:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n154:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n2:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n204:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n219:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n43:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L1.n57:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+      L2.n121+n219:
+        value: gap
+        need: a dose curve, or a gap
+        ok: true
+    next: group-rulebook --group placement
+  A_rulebook:
+    passed: true
+    time: '2026-11-29 15:18:49'
+    checks:
+      explained:red_release_x:
+        value: 0.0
+        need: '>= 0.6 or a recorded gap'
+        ok: true
+      editable:red_release_x:
+        value: 3
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+      explained:red_release_y:
+        value: 0.0
+        need: '>= 0.6 or a recorded gap'
+        ok: true
+      editable:red_release_y:
+        value: 2
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+      explained:blue_release_x:
+        value: 0.0
+        need: '>= 0.6 or a recorded gap'
+        ok: true
+      editable:blue_release_x:
+        value: 1
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+      explained:blue_release_y:
+        value: 0.0
+        need: '>= 0.6 or a recorded gap'
+        ok: true
+      editable:blue_release_y:
+        value: 3
+        need: '>= 1 usable candidate, or recorded as ''not editable'' gap'
+        ok: true
+      card:L1.n43:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n219:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L2.n121+n219:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n204:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n154:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n57:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n1:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+      card:L1.n2:
+        value:
+          mechanism: false
+          coupling: false
+          sensitivity: false
+        need: mechanism + coupling + sensitivity, or a recorded gap
+        ok: true
+    next: final-eval --group placement (once; do not revise cards after)
+  6_request:
+    passed: true
+    time: '2026-11-29 15:19:03'
+    checks:
+      change:red_release_x:
+        value: red_release_x
+        need: a member of placement
+        ok: true
+      direction:red_release_x:
+        value: increase
+        need: increase|decrease
+        ok: true
+      change:red_release_y:
+        value: red_release_y
+        need: a member of placement
+        ok: true
+      direction:red_release_y:
+        value: decrease
+        need: increase|decrease
+        ok: true
+      change:blue_release_x:
+        value: blue_release_x
+        need: a member of placement
+        ok: true
+      direction:blue_release_x:
+        value: increase
+        need: increase|decrease
+        ok: true
+      change:blue_release_y:
+        value: blue_release_y
+        need: a member of placement
+        ok: true
+      direction:blue_release_y:
+        value: decrease
+        need: increase|decrease
+        ok: true
+      keep:success:
+        value: success
+        need: a member or neighbor
+        ok: true
+      keep:wrong_bin:
+        value: wrong_bin
+        need: a member or neighbor
+        ok: true
+      keep:dropped:
+        value: dropped
+        need: a member or neighbor
+        ok: true
+      keep:length:
+        value: length
+        need: a member or neighbor
+        ok: true
+    next: write edits/top_left/plan.yaml (ops, cards, prediction) from the cards' dose curves, then plan-check
+    edit: top_left
+  7_plan:
+    passed: false
+    time: '2026-11-29 15:19:31'
+    checks:
+      op0:shift:D.L1.red_x:
+        value:
+        - -0.2
+        - 0.1
+        need: amount -0.15 inside the card's safe range for this kind of edit
+        ok: true
+      op1:shift:D.L1.red_reach:
+        value:
+        - -0.06
+        - 0.0
+        need: amount -0.06 inside the card's safe range for this kind of edit
+        ok: true
+      op2:shift:D.L1.blue_x:
+        value:
+        - -0.25
+        - 0.03
+        need: amount -0.22 inside the card's safe range for this kind of edit
+        ok: true
+      size:
+        value: 0
+        need: <= 5 units (more only for one coupled set)
+        ok: true
+      prediction:
+        value:
+          red_release_x: 0.0115
+          red_release_y: -0.0385
+          blue_release_x: 0.026
+          blue_release_y: -0.0295
+          success: 0.0
+          wrong_bin: 0.0
+          dropped: 0.0
+          return_frac: 1.0
+        need: a predicted change for every requested member, written before running
+        ok: true
+      additive:red_release_x:
+        value:
+          combined: 0.0213
+          sum_of_singles: 0.0121
+        need: within 30%
+        ok: false
+      additive:red_release_y:
+        value:
+          combined: -0.0351
+          sum_of_singles: -0.0387
+        need: within 30%
+        ok: true
+      additive:blue_release_x:
+        value:
+          combined: 0.0283
+          sum_of_singles: 0.0271
+        need: within 30%
+        ok: true
+      additive:blue_release_y:
+        value:
+          combined: -0.0251
+          sum_of_singles: -0.0305
+        need: within 30%
+        ok: true
+      user_approved:
+        value: assumed
+        need: user or assumed
+        ok: true
+    next: 'outside a safe range or not additive: re-plan from the dose curves, or go back to sensitivity; if nothing
+      reaches the goal safely, tell the user the largest safe change'
+    edit: top_left
+  8_edit:
+    passed: false
+    time: '2026-11-29 15:20:46'
+    checks:
+      goal:red_release_x:
+        value: 0.021
+        need: increase by >= 0.03
+        ok: false
+      predicted:red_release_x:
+        value:
+          actual: 0.021
+          predicted: 0.0115
+        need: within 50% of the prediction
+        ok: false
+      goal:red_release_y:
+        value: -0.0349
+        need: decrease by >= 0.03
+        ok: true
+      predicted:red_release_y:
+        value:
+          actual: -0.0349
+          predicted: -0.0385
+        need: within 50% of the prediction
+        ok: true
+      goal:blue_release_x:
+        value: 0.0278
+        need: increase by >= 0.03
+        ok: false
+      predicted:blue_release_x:
+        value:
+          actual: 0.0278
+          predicted: 0.026
+        need: within 50% of the prediction
+        ok: true
+      goal:blue_release_y:
+        value: -0.0243
+        need: decrease by >= 0.03
+        ok: false
+      predicted:blue_release_y:
+        value:
+          actual: -0.0243
+          predicted: -0.0295
+        need: within 50% of the prediction
+        ok: true
+      keep:success:
+        value: -0.0169
+        need: '|change| <= 0.1'
+        ok: true
+      keep:wrong_bin:
+        value: 0.0
+        need: '|change| <= 0.05'
+        ok: true
+      keep:dropped:
+        value: 0.0
+        need: '|change| <= 0.05'
+        ok: true
+      keep:length:
+        value: 0.0873
+        need: '|change| <= 0.25'
+        ok: true
+      safe:
+        value:
+          return_frac: 0.9831
+          bad_outcomes:
+            timeout:
+              original: 0.0167
+              edited: 0.0333
+              change: 0.0167
+        need: return >= 0.9, bad outcomes up <= 0.05
+        ok: true
+      beats_random:
+        value:
+          edit: 0.021
+          best_safe_random: 0.0106
+          safe_random: 2
+        need: beats every safe random edit of the same shape
+        ok: true
+      cards_hold:
+        value: 0/0
+        need: every verified card's fires_when still holds; <= 5% unintended changes where it applies
+        ok: true
+      undo_exact:
+        value: null
+        need: undo restores the weights bit for bit
+        ok: true
+    next: back to step 7 with this data point (goal or prediction missed)
+    edit: top_left
+history:
+- time: '2026-11-29 14:52:29'
+  step: 1_group
+  passed: true
+  failed: []
+- time: '2026-11-29 14:53:16'
+  step: 2_localize
+  passed: false
+  failed:
+  - explained:release_x
+  - explained:release_y
+- time: '2026-11-29 15:07:18'
+  step: 1_group
+  passed: true
+  failed: []
+- time: '2026-11-29 15:07:35'
+  step: 1_group
+  passed: true
+  failed: []
+- time: '2026-11-29 15:09:26'
+  step: 2_localize
+  passed: false
+  failed:
+  - explained:blue_release_x
+  - explained:blue_release_y
+- time: '2026-11-29 15:10:01'
+  step: 2b_subsets
+  passed: true
+  failed: []
+- time: '2026-11-29 15:10:01'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n1
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:01'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n1
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:01'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n1
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:04'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n1
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:04'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n1
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:04'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n1
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:31'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:31'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:31'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n154
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:34'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:34'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:34'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n2
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:37'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:37'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:37'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n204
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:40'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:40'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:40'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n219
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:43'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:43'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:43'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n43
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:46'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:46'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:46'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L1.n57
+  - L2.n121+n219
+- time: '2026-11-29 15:10:48'
+  step: 3_mechanism
+  passed: false
+  failed:
+  - L2.n121+n219
+- time: '2026-11-29 15:10:48'
+  step: 4_coupling
+  passed: false
+  failed:
+  - L2.n121+n219
+- time: '2026-11-29 15:10:49'
+  step: 5_sensitivity
+  passed: false
+  failed:
+  - L2.n121+n219
+- time: '2026-11-29 15:10:51'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:10:51'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:10:51'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:10:54'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:10:54'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:10:54'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:11:31'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:11:31'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:11:31'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:11:54'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:11:55'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:11:55'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:12:10'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:12:10'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:12:10'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:12:25'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:12:25'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:12:26'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:13:02'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:13:02'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:13:02'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:13:16'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:13:16'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:13:17'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:16:55'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:16:55'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:16:55'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:16'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:16'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:16'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:27'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:27'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:27'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:48'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:48'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:48'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:59'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:59'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:17:59'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:19'
+  step: A_rulebook
+  passed: false
+  failed:
+  - explained:red_release_x
+  - explained:red_release_y
+  - explained:blue_release_x
+  - explained:blue_release_y
+- time: '2026-11-29 15:18:37'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:37'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:37'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:40'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:40'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:40'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:43'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:43'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:43'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:46'
+  step: 3_mechanism
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:46'
+  step: 4_coupling
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:46'
+  step: 5_sensitivity
+  passed: true
+  failed: []
+- time: '2026-11-29 15:18:49'
+  step: A_rulebook
+  passed: true
+  failed: []
+- time: '2026-11-29 15:19:03'
+  step: 6_request
+  passed: true
+  failed: []
+- time: '2026-11-29 15:19:31'
+  step: 7_plan
+  passed: false
+  failed:
+  - additive:red_release_x
+- time: '2026-11-29 15:20:46'
+  step: 8_edit
+  passed: false
+  failed:
+  - goal:red_release_x
+  - predicted:red_release_x
+  - goal:blue_release_x
+  - goal:blue_release_y
+current: 8_edit
+next: back to step 7 with this data point (goal or prediction missed)

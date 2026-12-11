@@ -1,0 +1,10 @@
+plan_sha1: 6d8a4c57161d
+prediction:
+  red_to_right: 1.0
+  blue_to_left: 0.85
+  dropped: 0.0
+  timeout: 0.0
+  return_frac: 0.0
+corrected: {}
+why_corrected: null
+additivity: {}

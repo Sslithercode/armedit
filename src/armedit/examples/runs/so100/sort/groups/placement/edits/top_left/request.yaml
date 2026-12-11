@@ -1,0 +1,7 @@
+request: "place blocks ~3 cm toward the top-left corner of their bin (as seen from behind the robot: +3 cm toward the robot's left = +x, 3 cm further from the robot = -y), still picking up reliably and sorting red->left, blue->right"
+change:
+  - {member: red_release_x, direction: increase, size: 0.03}
+  - {member: red_release_y, direction: decrease, size: 0.03}
+  - {member: blue_release_x, direction: increase, size: 0.03}
+  - {member: blue_release_y, direction: decrease, size: 0.03}
+keep: [success, wrong_bin, dropped, length]

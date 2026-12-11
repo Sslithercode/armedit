@@ -1,0 +1,265 @@
+group: placement
+weights: 941f133f46c02f83
+members:
+  place_dx:
+    explained_share_verified:
+      L1: 5.4339
+      input:directions: 0.045
+    candidates:
+    - id: L1.n130
+      kind: single
+      verified: true
+      fires_when: grip_z < 0.072 and rel_z > -0.027
+      matters_when: holding == 1
+      type: null
+      meaning: low gripper near the block
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out:
+        passed: false
+        failed:
+        - activation_mcc
+        test:
+          effect_off: 0.0333
+          p: 0.0037
+          mcc: 0.5797
+          true_share: 1.1477
+          false_share: -0.0065
+        val:
+          effect_off: 0.0364
+          p: 0.001
+          mcc: 0.6268
+          true_share: 1.443
+          false_share: 0.2107
+    - id: L2.n9
+      kind: single
+      verified: false
+      fires_when: q_wpitch > 1.591 and q_jaw < 0.89
+      matters_when: holding == 1
+      type: null
+      meaning: wrist pitched down, jaw closed
+      direction: null
+      edit: null
+      gate: null
+      push:
+        Rotation: 0.128
+        Pitch: -0.718
+        Elbow: 0.519
+        Wrist_Pitch: -0.256
+        Wrist_Roll: -0.048
+        Jaw: -0.094
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n93
+      kind: single
+      verified: false
+      fires_when: rel_y < 0.018 and grip_z < 0.111 and grip_z > 0.018
+      matters_when: holding == 1
+      type: null
+      meaning: mid-height gripper
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n63
+      kind: single
+      verified: true
+      fires_when: block_z > 0.059
+      matters_when: holding == 1
+      type: null
+      meaning: block lifted high (carry)
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out:
+        passed: false
+        failed:
+        - behavioral
+        test:
+          effect_off: 0.0053
+          p: 0.0148
+          mcc: 0.8172
+          true_share: 1.5005
+          false_share: -0.1308
+        val:
+          effect_off: 0.0072
+          p: 0.0
+          mcc: 0.8578
+          true_share: 0.9157
+          false_share: 0.1159
+    - id: D.in_over_x
+      kind: direction
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: 'perceived block-minus-target offset in x (equivalently the perceived base x, opposite sign) while
+        holding: the policy steers the block until this reads ~0'
+      direction:
+        direction_layer: input
+        variable: over_x
+        scope: holding == 1
+      edit: shift
+      gate: holding
+      push: null
+      tags:
+      - clean
+      safe_range:
+      - -0.0125
+      - 0.01
+      usable: true
+      held_out:
+        passed: true
+        failed: []
+        test:
+          probe: 1.0
+          metric: r2
+          remove_direction_score: 1.358
+          remove_random_direction_score: 0.5342
+          used_beyond_random: true
+          null_kind: single_input_dims
+        val:
+          probe: 1.0
+          metric: r2
+          remove_direction_score: 1.1827
+          remove_random_direction_score: 0.5048
+          used_beyond_random: true
+          null_kind: single_input_dims
+  place_dy:
+    explained_share_verified:
+      L2: -0.204
+    candidates:
+    - id: L2.n9
+      kind: single
+      verified: true
+      fires_when: q_wpitch > 1.591 and q_jaw < 0.89
+      matters_when: holding == 1
+      type: null
+      meaning: wrist pitched down, jaw closed
+      direction: null
+      edit: null
+      gate: null
+      push:
+        Rotation: 0.128
+        Pitch: -0.718
+        Elbow: 0.519
+        Wrist_Pitch: -0.256
+        Wrist_Roll: -0.048
+        Jaw: -0.094
+      tags: null
+      safe_range: null
+      usable: false
+      held_out:
+        passed: true
+        failed: []
+        test:
+          effect_off: -0.023
+          p: 0.0
+          mcc: 0.9308
+          true_share: 1.0149
+          false_share: -0.0
+        val:
+          effect_off: -0.0274
+          p: 0.0
+          mcc: 0.9201
+          true_share: 0.9572
+          false_share: -0.0
+    - id: L2.n164
+      kind: single
+      verified: true
+      fires_when: block_z > 0.047 and over_x > -0.025 and rel_z > -0.045
+      matters_when: holding == 1
+      type: null
+      meaning: block raised, near/over base in x
+      direction: null
+      edit: null
+      gate: null
+      push:
+        Rotation: 0.326
+        Pitch: 0.277
+        Elbow: 0.153
+        Wrist_Pitch: -0.279
+        Wrist_Roll: -0.008
+        Jaw: 0.144
+      tags: null
+      safe_range: null
+      usable: false
+      held_out:
+        passed: true
+        failed: []
+        test:
+          effect_off: 0.0087
+          p: 0.0
+          mcc: 0.75
+          true_share: 0.9231
+          false_share: 0.0479
+        val:
+          effect_off: 0.0056
+          p: 0.0024
+          mcc: 0.838
+          true_share: 1.0885
+          false_share: 0.0974
+subsets:
+  subsets:
+    S1:
+      members:
+      - place_dx
+      candidates:
+      - L1.n130
+      - L1.n63
+      - L1.n93
+      - L2.n9
+    S2:
+      members:
+      - place_dy
+      candidates:
+      - L2.n164
+      - L2.n9
+  crossing_candidates:
+    L2.n9:
+    - S1
+    - S2
+  link_rule: members linked when they share >= 2 candidates
+gaps:
+- unit: L1.n130
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L1.n63
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L1.n93
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L2.n9
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: L2.n164
+  reason: 'switching it off (in scope) breaks stacking (success -0.5..-1.0 in localize); its placement effect is
+    a failure mode, not an aim change, so it is not an edit handle for placement. Coupling/sensitivity not measured
+    (time budget: check-rule alone took 35 min); placement is edited through direction card D.in_over_x instead.'
+- unit: place_dy
+  reason: member kept only as a side-effect monitor (the request asks y to stay put); no edit handle searched for
+    moving it in y
+final_eval:
+  version: 941f133f46c02f83:ef552820
+  passed: 3
+  of: 5

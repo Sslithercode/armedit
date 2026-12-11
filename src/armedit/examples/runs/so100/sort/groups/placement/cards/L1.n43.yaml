@@ -1,0 +1,20 @@
+id: L1.n43
+layer: L1
+units:
+- 43
+kind: single
+subsets:
+- S3
+localize:
+  red_release_x:
+    effect: -0.0036
+    beats_null: false
+  red_release_y:
+    effect: -0.007
+    beats_null: true
+  blue_release_x:
+    effect: -0.0026
+    beats_null: false
+  blue_release_y:
+    effect: 0.0033
+    beats_null: false

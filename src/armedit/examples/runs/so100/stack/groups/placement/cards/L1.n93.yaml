@@ -1,0 +1,56 @@
+id: L1.n93
+layer: L1
+units:
+- 93
+kind: single
+subsets:
+- S1
+localize:
+  place_dx:
+    effect: -0.0104
+    beats_null: true
+  place_dy:
+    effect: -0.004
+    beats_null: false
+mechanism:
+  place_dx:
+    kind: multi_job
+    fires_when: rel_y < 0.018 and grip_z < 0.111 and grip_z > 0.018
+    matters_when: holding == 1
+    strength: null
+    meaning: mid-height gripper
+    fire_threshold: 0.167
+    verified: false
+    checks:
+      member: place_dx
+      unit: L1.n93
+      behavioral:
+        effect_off_everywhere: -0.001
+        null_p90: 0.0028
+        p: 0.6791
+        other_effects:
+          place_dy: -0.0037
+          success: -0.0333
+          toppled: 0.0
+          timeout: 0.0333
+          return_frac: 0.9667
+      fires_frac: 0.7959
+      firing_states_val: 936
+      val_states:
+        total: 1176
+        from_val_extra: 0
+      activation:
+        mcc: 0.6356
+      condition:
+        tested: holding == 1
+        true_share: 8.0992
+        false_share: -9.4583
+        steps_condition_true: 0.5116
+      push: null
+      passed: false
+      failed:
+      - behavioral
+      weak_checks: []
+    attempts: []
+weights:
+  mechanism: 941f133f46c02f83

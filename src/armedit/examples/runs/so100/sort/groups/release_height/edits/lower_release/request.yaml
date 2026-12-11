@@ -1,0 +1,4 @@
+request: "let go of the block lower, ~3-4 cm closer to the table than now (it drops from ~7-8 cm and bounces on the real arm), still picking up reliably, sorting red->left / blue->right, and releasing over the same spot in the bin"
+change:
+  - {member: release_z, direction: decrease, size: 0.035}
+keep: [success, wrong_bin, dropped, length, release_x, release_y]

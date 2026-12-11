@@ -1,0 +1,13 @@
+plan_sha1: 279a56d78a89
+prediction:
+  release_z: -0.0397
+  success: 0.0
+  wrong_bin: 0.0
+  dropped: 0.0
+  length: -0.076
+  release_x: 0.002
+  release_y: -0.001
+  return_frac: 1.0
+corrected: {}
+why_corrected: null
+additivity: {}

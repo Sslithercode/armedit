@@ -1,0 +1,29 @@
+name: placement
+goal_size: 0.01
+members:
+  - name: place_dx
+    metric: "final: over_x"      # where the red block came to rest relative to the base centre, x (+x = robot's left)
+    scope: "holding == 1"        # interventions while carrying/lowering the block
+    change: absolute
+    goal_size: 0.01
+    min_effect: 0.005           # localize_min_effect (0.02) is relative; for metres use half the goal
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+  - name: place_dy
+    metric: "final: over_y"
+    scope: "holding == 1"
+    change: absolute
+    goal_size: 0.01
+    min_effect: 0.005           # localize_min_effect (0.02) is relative; for metres use half the goal
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+neighbors:
+  - name: success
+    metric: return
+    tolerance: 0.1
+  - name: toppled
+    metric: "outcome: toppled"
+    change: absolute
+    tolerance: 0.05
+  - name: timeout
+    metric: "outcome: timeout"
+    change: absolute
+    tolerance: 0.05

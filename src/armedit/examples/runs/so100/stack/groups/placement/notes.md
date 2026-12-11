@@ -1,0 +1,11 @@
+# placement notes
+- H: robot's left (seen from behind) = +x world (arm base at origin, reaches toward -y, so facing -y => left = +x). Assumption, from scene geometry.
+- group-check: place_dx = final over_x baseline -0.0007 m (SE 0.0011), place_dy -0.0005 (SE 0.0007). pass (confirmed-by assumed).
+- localize (default top 10): 4 cands, all destroy stacking when off (success -0.5..-1.0): off-effects are failures, not aim changes.
+- probe base_x input, keep grip/block: shift vector picked up c_rot (0.71, r2 .95) = behavioural correlation; used_beyond_random false. Rejected.
+- probe over_x input, keep all inputs but base_x: vector = over_x +1, base_x -1 (pure "base perceived shifted"); used_beyond_random true. Saved D.in_over_x.
+- run shift -0.01 gated holding (select): place_dx +0.0102, success unchanged. -0.015: +0.0164 but success -0.15. Verdict: direction is the handle.
+- sensitivity shift usable_for empty: direction usable threshold = localize_min_effect 0.02 (relative default) read as metres. Added member min_effect 0.005; re-localize at default gave 12 cands (subset >8) -> re-localize --top 3.
+- check-rule (6 calls, 35 min): L1.n130, L1.n63 (place_dx), L2.n9, L2.n164 (place_dy) verified; L1.n93, L2.n9 (dx) failed behavioral. All unit cands gapped as edit handles (off = failed stacks).
+- final-eval: 3/5 held out (D.in_over_x, L2.n164, L2.n9 pass; L1.n130 mcc 0.58 fails; L1.n63 behavioral p 0.015 fails).
+- edit left_1cm (shift -0.01 over_x, gated holding): val place_dx +0.0113 (pred +0.010), success 30/30, beats 10/10 safe random (best 0.0067). Own true-placement check seeds 2000-2099: dx 0.0002±0.0026 -> 0.0101±0.0023; success 100 -> 98 (2 timeouts: block ended on table 4.6/6.1 cm +x of base, base upright), toppled 0.

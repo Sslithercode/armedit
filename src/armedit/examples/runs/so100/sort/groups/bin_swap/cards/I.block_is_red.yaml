@@ -1,0 +1,234 @@
+id: I.block_is_red
+kind: input
+layer: input
+input: block_is_red
+input_index: 18
+coupling:
+  cand: I.block_is_red
+  tags:
+  - shared
+  drives:
+  - red_to_right
+  - blue_to_left
+  touches_neighbors: []
+  effects:
+    red_to_right: 1.0
+    blue_to_left: 0.7143
+    dropped: 0.0
+    timeout: 0.0
+    length: -0.023
+    return_frac: 0.0
+  how: 'input flipped (amount 1: the first layer reads 1 - x) everywhere vs each other 0/1 input flipped the same
+    way'
+  null_p90_everywhere:
+    red_to_right: 0.0
+    blue_to_left: 0.0
+    dropped: 0.0
+    timeout: 0.8
+    length: 1.0891
+  null_kind: other_binary_inputs_flipped
+  n_null: 1
+  neighbor_tolerance:
+    dropped: 0.05
+    timeout: 0.05
+    length: 0.25
+  firing_overlap_with_scopes: {}
+  compensation_rise_when_weakened_x0.6: {}
+  compensated_by: []
+  at_amount: 1.0
+  firing_overlap_note: share of the states where the input is 1 inside each scope
+  weak_null: 'only 1 other 0/1 input(s) to flip as the null (< 5): ''drives'' and ''touches_neighbors'' rest on
+    a thin comparison'
+weights:
+  coupling: 1c12262d392346df
+  sensitivity: 1c12262d392346df
+sensitivity:
+  cand: I.block_is_red
+  op: flip_input
+  gate: null
+  seeds: select
+  outputs: null
+  curve:
+  - value: 0.0
+    safe: true
+    usable_for: []
+    member_change:
+      red_to_right: 0.0
+      blue_to_left: 0.0
+    neighbor_change:
+      dropped: 0.0
+      timeout: 0.0
+      length: 0.0
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      red_to_right: 0.0
+      blue_to_left: 0.0
+    ops:
+    - op: flip_input
+      input: 18
+      amount: 0.0
+      card: I.block_is_red
+      layer: input
+  - value: 0.25
+    safe: true
+    usable_for: []
+    member_change:
+      red_to_right: 0.0
+      blue_to_left: 0.0
+    neighbor_change:
+      dropped: 0.0
+      timeout: 0.0
+      length: 0.117
+    return_frac: 1.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+    efficiency:
+      red_to_right: 0.0
+      blue_to_left: 0.0
+    ops:
+    - op: flip_input
+      input: 18
+      amount: 0.25
+      card: I.block_is_red
+      layer: input
+  - value: 0.5
+    safe: false
+    usable_for: []
+    member_change:
+      red_to_right: 0.0
+      blue_to_left: 0.0
+    neighbor_change:
+      dropped: 0.0
+      timeout: 0.9
+      length: 1.4203
+    return_frac: 0.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 1.0
+        change: 0.9
+    efficiency:
+      red_to_right: 0.0
+      blue_to_left: 0.0
+    ops:
+    - op: flip_input
+      input: 18
+      amount: 0.5
+      card: I.block_is_red
+      layer: input
+  - value: 0.75
+    safe: true
+    usable_for:
+    - red_to_right
+    - blue_to_left
+    member_change:
+      red_to_right: 1.0
+      blue_to_left: 0.8462
+    neighbor_change:
+      dropped: 0.0
+      timeout: 0.0
+      length: 0.0617
+    return_frac: 0.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+      wrong_bin:
+        original: 0.0
+        edited: 0.9
+        change: 0.9
+    efficiency:
+      red_to_right: 1.0
+      blue_to_left: 0.8462
+    ops:
+    - op: flip_input
+      input: 18
+      amount: 0.75
+      card: I.block_is_red
+      layer: input
+  - value: 1.0
+    safe: true
+    usable_for:
+    - red_to_right
+    - blue_to_left
+    member_change:
+      red_to_right: 1.0
+      blue_to_left: 0.8462
+    neighbor_change:
+      dropped: 0.0
+      timeout: 0.0
+      length: -0.0311
+    return_frac: 0.0
+    bad_outcomes:
+      timeout:
+        original: 0.1
+        edited: 0.1
+        change: 0.0
+      wrong_bin:
+        original: 0.0
+        edited: 0.9
+        change: 0.9
+    efficiency:
+      red_to_right: 1.0
+      blue_to_left: 0.8462
+    ops:
+    - op: flip_input
+      input: 18
+      amount: 1.0
+      card: I.block_is_red
+      layer: input
+  safe_range:
+  - 0.0
+  - 0.25
+  safe_range_flipped:
+  - 0.75
+  - 1.0
+  redefines:
+  - wrong_bin
+  - return
+  redefines_note: 'these outcomes / the return were not gated: the request says they change meaning (request.yaml
+    redefines must list them)'
+  usable_for:
+  - blue_to_left
+  - red_to_right
+  usable_threshold:
+    red_to_right: 0.2
+    blue_to_left: 0.2
+  neighbor_tolerance:
+    dropped:
+      value: 0.05
+      source: tolerance in group.yaml
+    timeout:
+      value: 0.05
+      source: tolerance in group.yaml
+    length:
+      value: 0.25
+      source: tolerance in group.yaml
+  unsafe_values:
+  - 0.5
+  value_means: 'how far the input is flipped: the first layer reads it as x + amount (1 - 2x); 0 = the original
+    network, 1 = it reads 1 - x (0 and 1 swapped)'
+observed_edits:
+- edit: swap_bins
+  ops:
+  - op: flip_input
+    input: 18
+    amount: 1.0
+    card: I.block_is_red
+    layer: input
+  effects_val:
+    red_to_right: 1.0
+    blue_to_left: 0.9737
+    dropped: 0.0
+    timeout: 0.0
+    length: -0.0034
+    return_frac: 0.0

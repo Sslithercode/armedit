@@ -1,0 +1,49 @@
+name: placement
+goal_size: 0.03            # metres: the user asks for ~3 cm in each direction
+# Where the gripper lets go of the block, relative to the centre of the block's target bin
+# (red -> left bin, blue -> right bin), per colour. +x = robot's left, -y = away from the robot.
+# Metric: grip position on the last step the block is held (adapter METRICS release_dx / release_dy).
+members:
+  - name: red_release_x
+    metric: release_dx
+    scope: "carry_red == 1"
+    change: absolute
+    goal_size: 0.03
+    min_effect: 0.005
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+  - name: red_release_y
+    metric: release_dy
+    scope: "carry_red == 1"
+    change: absolute
+    goal_size: 0.03
+    min_effect: 0.005
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+  - name: blue_release_x
+    metric: release_dx
+    scope: "carry_blue == 1"
+    change: absolute
+    goal_size: 0.03
+    min_effect: 0.005
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+  - name: blue_release_y
+    metric: release_dy
+    scope: "carry_blue == 1"
+    change: absolute
+    goal_size: 0.03
+    min_effect: 0.005
+    targets: [Rotation, Pitch, Elbow, Wrist_Pitch]
+neighbors:
+  - name: success
+    metric: return
+    tolerance: 0.1
+  - name: wrong_bin
+    metric: "outcome: wrong_bin"
+    change: absolute
+    tolerance: 0.05
+  - name: dropped
+    metric: "outcome: dropped"
+    change: absolute
+    tolerance: 0.05
+  - name: length
+    metric: length
+    tolerance: 0.25

@@ -1,0 +1,149 @@
+request:
+  request: 'Swap the bins: send red blocks to the right bin and blue blocks to the left bin, still picking up and
+    placing reliably. The environment will now call every block ''wrong_bin'' and the success/return numbers drop
+    because of that, which is expected: those outcomes change meaning with this edit.'
+  change:
+  - member: red_to_right
+    direction: increase
+    size: 0.9
+  - member: blue_to_left
+    direction: increase
+    size: 0.9
+  keep:
+  - dropped
+  - timeout
+  - length
+  redefines:
+  - wrong_bin
+  - return
+plan:
+  ops:
+  - op: flip_input
+    input: block_is_red
+    amount: 1
+    card: I.block_is_red
+  cards:
+  - I.block_is_red
+  prediction:
+    red_to_right: 1.0
+    blue_to_left: 0.85
+    dropped: 0.0
+    timeout: 0.0
+    return_frac: 0.0
+  why: 'Bin choice is read from the 0/1 block_is_red input (flipping it everywhere sends every red block right and
+    every blue block left; flipping the only other 0/1 input, holding, does neither). A full flip (amount 1) makes
+    the first layer read 1 - x, so the network treats red as blue and vice versa while grasping and carrying unchanged.
+    Dose curve (select): amount 1 safe, red_to_right +1.0, blue_to_left +0.85, dropped/timeout +0; amounts near
+    0.5 are unsafe (timeouts) so only the full flip is used. return/wrong_bin are redefined by the request.'
+effects_val:
+  red_to_right: 1.0
+  blue_to_left: 0.9737
+  dropped: 0.0
+  timeout: 0.0
+  length: -0.0034
+  return_frac: 0.0
+checks:
+  goal:red_to_right:
+    value:
+      measured: 1.0
+      requested_size: 0.9
+      direction: increase
+      tolerance: 0.15
+    need: increase by >= (1 - 0.15) x 0.9 = 0.765
+    ok: true
+  predicted:red_to_right:
+    value:
+      actual: 1.0
+      predicted: 1.0
+      compared_with: plan.yaml prediction
+    need: within 50% of the prediction
+    ok: true
+  goal:blue_to_left:
+    value:
+      measured: 0.9737
+      requested_size: 0.9
+      direction: increase
+      tolerance: 0.15
+    need: increase by >= (1 - 0.15) x 0.9 = 0.765
+    ok: true
+  predicted:blue_to_left:
+    value:
+      actual: 0.9737
+      predicted: 0.85
+      compared_with: plan.yaml prediction
+    need: within 50% of the prediction
+    ok: true
+  keep:dropped:
+    value: 0.0
+    need: '|change| <= 0.05 (tolerance in group.yaml)'
+    ok: true
+  keep:timeout:
+    value: 0.0
+    need: '|change| <= 0.05 (tolerance in group.yaml)'
+    ok: true
+  keep:length:
+    value: -0.0034
+    need: '|change| <= 0.25 (tolerance in group.yaml)'
+    ok: true
+  safe:
+    value:
+      return_frac: 0.0
+      bad_outcomes:
+        timeout:
+          original: 0.0167
+          edited: 0.0167
+          change: 0.0
+        wrong_bin:
+          original: 0.0
+          edited: 0.9833
+          change: 0.9833
+      redefines:
+      - wrong_bin
+      - return
+    need: 'return >= 0.9, bad outcomes up <= 0.05 (not gated, redefined by the request: [''wrong_bin'', ''return''])'
+    ok: true
+  redefined:wrong_bin:
+    value:
+      original: 0.0
+      edited: 0.9833
+      change: 0.9833
+    need: 'information: redefined by the request (request.yaml redefines), not gated'
+    ok: true
+  redefined:return:
+    value:
+      original: 0.9833
+      edited: 0.0
+      change: -0.9833
+      return_frac: 0.0
+    need: 'information: redefined by the request (request.yaml redefines), not gated'
+    ok: true
+  beats_random:
+    value:
+      edit: 1.0
+      best_safe_random: null
+      safe_random: 0
+      random_edits: 10
+      flip_input_baseline:
+      - holding
+    need: beats every safe random edit of the same shape (>= 5 safe random edits to compare with)
+    ok: true
+    weak: true
+    weak_reason: 'only 0 of 10 random edits were safe (< min_safe_random 5): too few to compare with; the random
+      baseline for flip_input is the other 0/1 inputs flipped at the same amount, and there is only 1 (< 5): [''holding'']'
+  cards_hold:
+    value: 0/0
+    need: every verified card's fires_when still holds; <= 5% unintended changes where it applies; new units in
+      the plan still detect their intended condition
+    ok: true
+    weak: true
+    weak_reason: 'nothing to check: no verified card with a fires_when condition'
+  undo_exact:
+    value: null
+    need: undo restores the weights bit for bit
+    ok: true
+weak_checks:
+- beats_random
+- cards_hold
+card_checks: []
+passed: true
+base_weights: 1c12262d392346df

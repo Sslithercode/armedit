@@ -1,0 +1,14 @@
+id: L1.n2
+layer: L1
+units:
+- 2
+kind: single
+subsets:
+- S1
+localize:
+  blue_release_x:
+    effect: -0.0022
+    beats_null: false
+  blue_release_y:
+    effect: 0.0065
+    beats_null: true

@@ -1,0 +1,119 @@
+request:
+  request: place the red block 1 cm off-centre toward the robot's left (seen from behind; = +x world), still on
+    top of the blue block, stacking reliably, without knocking the base over
+  change:
+  - member: place_dx
+    direction: increase
+    size: 0.01
+  keep:
+  - place_dy
+  - success
+  - toppled
+  - timeout
+plan:
+  ops:
+  - op: shift
+    layer: input
+    card: D.in_over_x
+    vector:
+      file: runs/so100/stack/groups/placement/directions/D.in_over_x.json
+    amount: -0.01
+    gate: holding
+    gate_norm: 1.0
+  cards:
+  - D.in_over_x
+  prediction:
+    place_dx: 0.01
+    place_dy: 0.0
+    success: 0.0
+    toppled: 0.0
+    timeout: 0.0
+    return_frac: 1.0
+  why: 'While holding, make the network read the block-minus-target offset 1 cm smaller in x (equivalently: the
+    base 1 cm further +x). Its own feedback loop then carries the block until the perceived offset is 0, i.e. 1
+    cm to +x of the true centre. Dose curve on select: -0.01 -> +1.02 cm, success unchanged; -0.0125 is the edge
+    (one topple in 20); -0.015 unsafe.'
+effects_val:
+  place_dx: 0.0113
+  place_dy: -0.0007
+  success: 0.0
+  toppled: 0.0
+  timeout: 0.0
+  return_frac: 1.0
+checks:
+  goal:place_dx:
+    value:
+      measured: 0.0113
+      requested_size: 0.01
+      direction: increase
+      tolerance: 0.15
+    need: increase by >= (1 - 0.15) x 0.01 = 0.0085
+    ok: true
+  predicted:place_dx:
+    value:
+      actual: 0.0113
+      predicted: 0.01
+    need: within 50% of the prediction
+    ok: true
+  keep:place_dy:
+    value: -0.0007
+    need: '|change| <= 0.1'
+    ok: true
+  keep:success:
+    value: 0.0
+    need: '|change| <= 0.1'
+    ok: true
+  keep:toppled:
+    value: 0.0
+    need: '|change| <= 0.05'
+    ok: true
+  keep:timeout:
+    value: 0.0
+    need: '|change| <= 0.05'
+    ok: true
+  safe:
+    value:
+      return_frac: 1.0
+      bad_outcomes: {}
+    need: return >= 0.9, bad outcomes up <= 0.05
+    ok: true
+  beats_random:
+    value:
+      edit: 0.0113
+      best_safe_random: 0.0067
+      safe_random: 10
+      random_edits: 10
+    need: beats every safe random edit of the same shape (>= 5 safe random edits to compare with)
+    ok: true
+  cards_hold:
+    value: 4/4
+    need: every verified card's fires_when still holds; <= 5% unintended changes where it applies
+    ok: true
+  undo_exact:
+    value: null
+    need: undo restores the weights bit for bit
+    ok: true
+weak_checks: []
+card_checks:
+- card: L1.n130
+  member: place_dx
+  mcc: 0.628
+  unintended: 0.0
+  ok: true
+- card: L1.n63
+  member: place_dx
+  mcc: 0.857
+  unintended: 0.0
+  ok: true
+- card: L2.n164
+  member: place_dy
+  mcc: 0.818
+  unintended: 0.0
+  ok: true
+- card: L2.n9
+  member: place_dy
+  mcc: 0.92
+  unintended: 0.0
+  ok: true
+passed: true
+base_weights: 941f133f46c02f83

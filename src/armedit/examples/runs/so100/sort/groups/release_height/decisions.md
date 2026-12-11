@@ -1,0 +1,3 @@
+- 2026-12-07 17:46: group.yaml not confirmed by the user (unattended run); assumed as written
+- 2026-12-07 17:47: group.yaml not confirmed by the user (unattended run); assumed as written
+- 2026-12-07 17:53: final-eval ran for group version 1c12262d392346df:1405a656: 1/1 held out

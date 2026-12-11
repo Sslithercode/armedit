@@ -1,0 +1,16 @@
+id: L2.n121+n219
+layer: L2
+units:
+- 121
+- 219
+kind: set
+subsets:
+- S2
+- S3
+localize:
+  red_release_x:
+    effect: -0.0736
+    beats_null: true
+  red_release_y:
+    effect: -0.0303
+    beats_null: true

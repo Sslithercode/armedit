@@ -1,0 +1,392 @@
+group: placement
+weights: 1c12262d392346df
+members:
+  red_release_x:
+    explained_share_verified: {}
+    candidates:
+    - id: L2.n121+n219
+      kind: set
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n219
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: D.L1.red_reach
+      kind: direction
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: how far out from the robot base the network thinks the grip is, while carrying a red block (for the
+        left bin, the top-left corner lies straight outward)
+      direction:
+        direction_layer: L1
+        variable: grip_reach
+        scope: carry_red == 1
+      edit: shift
+      gate: n198
+      push: null
+      tags:
+      - shared
+      - entangled
+      safe_range:
+      - -0.06
+      - 0.0
+      usable: true
+      held_out: null
+    - id: D.L1.red_x
+      kind: direction
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: where the network thinks the grip is, left-right of the left bin's centre, while carrying a red block
+      direction:
+        direction_layer: L1
+        variable: grip_dx_bin
+        scope: carry_red == 1
+      edit: shift
+      gate: n198
+      push: null
+      tags:
+      - clean
+      safe_range:
+      - -0.2
+      - 0.1
+      usable: true
+      held_out: null
+  red_release_y:
+    explained_share_verified: {}
+    candidates:
+    - id: L2.n121+n219
+      kind: set
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n43
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: D.L1.red_reach
+      kind: direction
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: how far out from the robot base the network thinks the grip is, while carrying a red block (for the
+        left bin, the top-left corner lies straight outward)
+      direction:
+        direction_layer: L1
+        variable: grip_reach
+        scope: carry_red == 1
+      edit: shift
+      gate: n198
+      push: null
+      tags:
+      - shared
+      - entangled
+      safe_range:
+      - -0.06
+      - 0.0
+      usable: true
+      held_out: null
+    - id: D.L1.red_y
+      kind: direction
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: where the network thinks the grip is, toward/away from the robot relative to the left bin's centre,
+        while carrying a red block
+      direction:
+        direction_layer: L1
+        variable: grip_dy_bin
+        scope: carry_red == 1
+      edit: shift
+      gate: n198
+      push: null
+      tags:
+      - shared
+      - entangled
+      safe_range:
+      - 0.0
+      - 0.06
+      usable: true
+      held_out: null
+  blue_release_x:
+    explained_share_verified: {}
+    candidates:
+    - id: L1.n204
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n57
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n154
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n1
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: D.L1.blue_x
+      kind: direction
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: where the network thinks the grip is, left-right of the right bin's centre, while carrying a blue
+        block
+      direction:
+        direction_layer: L1
+        variable: grip_dx_bin
+        scope: carry_blue == 1
+      edit: shift
+      gate: n35
+      push: null
+      tags:
+      - shared
+      safe_range:
+      - -0.25
+      - 0.03
+      usable: true
+      held_out: null
+  blue_release_y:
+    explained_share_verified: {}
+    candidates:
+    - id: L1.n204
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n2
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: L1.n154
+      kind: single
+      verified: false
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: null
+      direction: null
+      edit: null
+      gate: null
+      push: null
+      tags: null
+      safe_range: null
+      usable: false
+      held_out: null
+    - id: D.L1.blue_x
+      kind: direction
+      verified: true
+      fires_when: null
+      matters_when: null
+      type: null
+      meaning: same direction; for the right bin a shift along it moves the release along the arm's swing, i.e.
+        both +x and -y
+      direction:
+        direction_layer: L1
+        variable: grip_dx_bin
+        scope: carry_blue == 1
+      edit: shift
+      gate: n35
+      push: null
+      tags:
+      - shared
+      safe_range:
+      - -0.25
+      - 0.03
+      usable: true
+      held_out: null
+subsets:
+  subsets:
+    S1:
+      members:
+      - blue_release_x
+      - blue_release_y
+      candidates:
+      - L1.n1
+      - L1.n154
+      - L1.n2
+      - L1.n204
+      - L1.n57
+    S2:
+      members:
+      - red_release_x
+      candidates:
+      - L1.n219
+      - L2.n121+n219
+    S3:
+      members:
+      - red_release_y
+      candidates:
+      - L1.n43
+      - L2.n121+n219
+  crossing_candidates:
+    L2.n121+n219:
+    - S2
+    - S3
+  link_rule: members linked when they share >= 2 candidates
+gaps:
+- unit: L1.n1
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n154
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n2
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n204
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n219
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n43
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L1.n57
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: L2.n121+n219
+  reason: localize unit candidate with a small effect (<= 0.7 cm on the release point when off in scope); the release
+    point is a distributed quantity, studied and edited through direction cards D.L1.*; not studied further within
+    the time budget
+- unit: red_release_x
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'
+- unit: red_release_y
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'
+- unit: blue_release_x
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'
+- unit: blue_release_y
+  reason: 'no unit-level share: single units/sets explain little (localize: blue L1 share ~0, red L2 set 0.44 for
+    x); the member is carried by L1 directions (D.L1.*), for which group-rulebook computes no explained share; evidence
+    for them is direction removal vs random directions (coupling) and the dose curves'

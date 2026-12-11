@@ -1,0 +1,14 @@
+ops:
+  - {op: shift, layer: input, card: D.input.grip_up, vector: {file: runs/so100/sort/groups/release_height/directions/D.input.grip_up.json}, amount: 0.04, gate: holding, gate_norm: 1.0}
+cards: [D.input.grip_up]
+# from the card's dose curve at 0.04 (select episodes; release_z in metres, length as a fraction); written before plan-check
+prediction: {release_z: -0.0397, success: 0.0, wrong_bin: 0.0, dropped: 0.0, length: -0.076, release_x: 0.002, release_y: -0.001, return_frac: 1.0}
+why: >
+  The network carries at a fixed height and opens the jaw as soon as it is over the bin, so the release
+  height is the carry height. It reads its height mostly from the joint angles (shifting grip_z/block_z alone
+  does nothing useful; an L1 grip_z direction moves it 0.3 cm). This shift makes it read itself 4 cm higher
+  while holding, consistently in every encoding (joint angles and targets along the kinematic straight-up
+  direction, grip_z, block_z; rel_z unchanged), so its own loop carries and releases 4 cm lower. Gated by the
+  holding input, it changes nothing during reach, grasp, or after release. 0.04 is inside the safe range
+  [-0.02, 0.05] (0.06 fails: the carry gets too low), with a 1:1 dose curve; it gives the middle of the
+  requested 3-4 cm and keeps a 2 cm margin from the failing dose.

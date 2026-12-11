@@ -1,0 +1,132 @@
+request:
+  request: let go of the block lower, ~3-4 cm closer to the table than now (it drops from ~7-8 cm and bounces on
+    the real arm), still picking up reliably, sorting red->left / blue->right, and releasing over the same spot
+    in the bin
+  change:
+  - member: release_z
+    direction: decrease
+    size: 0.035
+  keep:
+  - success
+  - wrong_bin
+  - dropped
+  - length
+  - release_x
+  - release_y
+plan:
+  ops:
+  - op: shift
+    layer: input
+    card: D.input.grip_up
+    vector:
+      file: runs/so100/sort/groups/release_height/directions/D.input.grip_up.json
+    amount: 0.04
+    gate: holding
+    gate_norm: 1.0
+  cards:
+  - D.input.grip_up
+  prediction:
+    release_z: -0.0397
+    success: 0.0
+    wrong_bin: 0.0
+    dropped: 0.0
+    length: -0.076
+    release_x: 0.002
+    release_y: -0.001
+    return_frac: 1.0
+  why: 'The network carries at a fixed height and opens the jaw as soon as it is over the bin, so the release height
+    is the carry height. It reads its height mostly from the joint angles (shifting grip_z/block_z alone does nothing
+    useful; an L1 grip_z direction moves it 0.3 cm). This shift makes it read itself 4 cm higher while holding,
+    consistently in every encoding (joint angles and targets along the kinematic straight-up direction, grip_z,
+    block_z; rel_z unchanged), so its own loop carries and releases 4 cm lower. Gated by the holding input, it changes
+    nothing during reach, grasp, or after release. 0.04 is inside the safe range [-0.02, 0.05] (0.06 fails: the
+    carry gets too low), with a 1:1 dose curve; it gives the middle of the requested 3-4 cm and keeps a 2 cm margin
+    from the failing dose.
+
+    '
+effects_val:
+  release_z: -0.0398
+  success: 0.0
+  wrong_bin: 0.0
+  dropped: 0.0
+  length: -0.0917
+  release_x: 0.0028
+  release_y: -0.0007
+  return_frac: 1.0
+checks:
+  goal:release_z:
+    value:
+      measured: -0.0398
+      requested_size: 0.035
+      direction: decrease
+      tolerance: 0.15
+    need: decrease by >= (1 - 0.15) x 0.035 = 0.02975
+    ok: true
+  predicted:release_z:
+    value:
+      actual: -0.0398
+      predicted: -0.0397
+      compared_with: plan.yaml prediction
+    need: within 50% of the prediction
+    ok: true
+  keep:success:
+    value: 0.0
+    need: '|change| <= 0.1 (tolerance in group.yaml)'
+    ok: true
+  keep:wrong_bin:
+    value: 0.0
+    need: '|change| <= 0.05 (tolerance in group.yaml)'
+    ok: true
+  keep:dropped:
+    value: 0.0
+    need: '|change| <= 0.05 (tolerance in group.yaml)'
+    ok: true
+  keep:length:
+    value: -0.0917
+    need: '|change| <= 0.25 (tolerance in group.yaml)'
+    ok: true
+  keep:release_x:
+    value: 0.0028
+    need: '|change| <= 0.01 (tolerance in group.yaml)'
+    ok: true
+  keep:release_y:
+    value: -0.0007
+    need: '|change| <= 0.01 (tolerance in group.yaml)'
+    ok: true
+  safe:
+    value:
+      return_frac: 1.0
+      bad_outcomes:
+        timeout:
+          original: 0.0167
+          edited: 0.0167
+          change: 0.0
+    need: return >= 0.9, bad outcomes up <= 0.05
+    ok: true
+  beats_random:
+    value:
+      edit: 0.0398
+      best_safe_random: null
+      safe_random: 0
+      random_edits: 10
+    need: beats every safe random edit of the same shape (>= 5 safe random edits to compare with)
+    ok: true
+    weak: true
+    weak_reason: 'only 0 of 10 random edits were safe (< min_safe_random 5): too few to compare with'
+  cards_hold:
+    value: 0/0
+    need: every verified card's fires_when still holds; <= 5% unintended changes where it applies; new units in
+      the plan still detect their intended condition
+    ok: true
+    weak: true
+    weak_reason: 'nothing to check: no verified card with a fires_when condition'
+  undo_exact:
+    value: null
+    need: undo restores the weights bit for bit
+    ok: true
+weak_checks:
+- beats_random
+- cards_hold
+card_checks: []
+passed: true
+base_weights: 1c12262d392346df
