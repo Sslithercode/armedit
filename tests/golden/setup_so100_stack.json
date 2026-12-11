@@ -1,0 +1,66 @@
+{
+ "task": "so100_stack",
+ "description": "An SO-100 robot arm picks up a small red block from the table and stacks it on top of a larger blue base block. It reaches over the red block, lowers with the gripper pointing down, closes the jaw, lifts, carries the block over the base, lowers it onto the base's top, opens the jaw, backs away upward and returns to its home pose. Block positions come from noisy perception.",
+ "model": {
+  "layers": [
+   28,
+   256,
+   256,
+   6
+  ],
+  "hidden": {
+   "L1": 256,
+   "L2": 256
+  },
+  "activation": "relu",
+  "output": "tanh",
+  "action_type": "continuous",
+  "parameters": 74758
+ },
+ "baseline_screen_rollouts": {
+  "n": 10,
+  "mean_return": 1.0,
+  "std_return": 0.0,
+  "mean_length": 120.3,
+  "intervened_frac": 0.0,
+  "solved": 1.0,
+  "outcome_success": 1.0,
+  "mean_Rotation": -0.021,
+  "mean_Pitch": -0.009,
+  "mean_Elbow": -0.027,
+  "mean_Wrist_Pitch": 0.08,
+  "mean_Wrist_Roll": -0.001,
+  "mean_Jaw": -0.006,
+  "absmean_Rotation": 0.262,
+  "absmean_Pitch": 0.267,
+  "absmean_Elbow": 0.489,
+  "absmean_Wrist_Pitch": 0.417,
+  "absmean_Wrist_Roll": 0.016,
+  "absmean_Jaw": 0.166,
+  "jaw_activity": 0.166,
+  "arm_effort": 0.29
+ },
+ "baseline_val_rollouts": {
+  "n": 30,
+  "mean_return": 1.0,
+  "std_return": 0.0,
+  "mean_length": 115.267,
+  "intervened_frac": 0.0,
+  "solved": 1.0,
+  "outcome_success": 1.0,
+  "mean_Rotation": -0.003,
+  "mean_Pitch": 0.001,
+  "mean_Elbow": -0.049,
+  "mean_Wrist_Pitch": 0.084,
+  "mean_Wrist_Roll": 0.0,
+  "mean_Jaw": -0.005,
+  "absmean_Rotation": 0.235,
+  "absmean_Pitch": 0.287,
+  "absmean_Elbow": 0.507,
+  "absmean_Wrist_Pitch": 0.425,
+  "absmean_Wrist_Roll": 0.016,
+  "absmean_Jaw": 0.173,
+  "jaw_activity": 0.173,
+  "arm_effort": 0.294
+ }
+}

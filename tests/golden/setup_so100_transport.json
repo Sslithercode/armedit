@@ -1,0 +1,66 @@
+{
+ "task": "so100_transport",
+ "description": "An SO-100 robot arm picks up a red block on its right, lifts it, carries it over a 4 cm wall that runs straight out from the robot along the middle of the table, and sets it down on a green target pad on its left. It reaches over the block, lowers with the gripper pointing down, closes the jaw, lifts, carries the block across above the wall, lowers it onto the pad, opens the jaw, backs away upward and returns to its home pose. Block and pad positions come from noisy perception. The wall is fixed: x = 0, y from -0.34 to -0.13, 4 cm tall, 1 cm thick.",
+ "model": {
+  "layers": [
+   28,
+   256,
+   256,
+   6
+  ],
+  "hidden": {
+   "L1": 256,
+   "L2": 256
+  },
+  "activation": "relu",
+  "output": "tanh",
+  "action_type": "continuous",
+  "parameters": 74758
+ },
+ "baseline_screen_rollouts": {
+  "n": 10,
+  "mean_return": 1.0,
+  "std_return": 0.0,
+  "mean_length": 129.5,
+  "intervened_frac": 0.0,
+  "solved": 1.0,
+  "outcome_success": 1.0,
+  "mean_Rotation": 0.067,
+  "mean_Pitch": 0.023,
+  "mean_Elbow": -0.068,
+  "mean_Wrist_Pitch": 0.075,
+  "mean_Wrist_Roll": -0.001,
+  "mean_Jaw": -0.005,
+  "absmean_Rotation": 0.284,
+  "absmean_Pitch": 0.27,
+  "absmean_Elbow": 0.474,
+  "absmean_Wrist_Pitch": 0.444,
+  "absmean_Wrist_Roll": 0.016,
+  "absmean_Jaw": 0.152,
+  "jaw_activity": 0.152,
+  "arm_effort": 0.297
+ },
+ "baseline_val_rollouts": {
+  "n": 30,
+  "mean_return": 1.0,
+  "std_return": 0.0,
+  "mean_length": 130.2,
+  "intervened_frac": 0.0,
+  "solved": 1.0,
+  "outcome_success": 1.0,
+  "mean_Rotation": 0.069,
+  "mean_Pitch": 0.036,
+  "mean_Elbow": -0.079,
+  "mean_Wrist_Pitch": 0.079,
+  "mean_Wrist_Roll": 0.0,
+  "mean_Jaw": -0.005,
+  "absmean_Rotation": 0.277,
+  "absmean_Pitch": 0.265,
+  "absmean_Elbow": 0.452,
+  "absmean_Wrist_Pitch": 0.435,
+  "absmean_Wrist_Roll": 0.014,
+  "absmean_Jaw": 0.151,
+  "jaw_activity": 0.151,
+  "arm_effort": 0.289
+ }
+}

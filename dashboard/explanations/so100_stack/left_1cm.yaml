@@ -1,0 +1,5 @@
+steps:
+  - The arm carries the block until it sees it centred over the base.
+  - While it holds the block, the edit makes it see the block 1 cm further right than it is.
+  - "So it carries it 1 cm further left before letting go. Nothing else is touched: reaching, grasping and backing away run as before."
+in_network: One column of the first layer's weights (the holding input) changed. Exactly reversible.

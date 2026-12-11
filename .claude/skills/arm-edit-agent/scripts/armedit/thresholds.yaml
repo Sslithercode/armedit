@@ -1,0 +1,44 @@
+# Default verification thresholds. A run uses <run>/thresholds.yaml if present (copied there by
+# `ae.py setup`). Changing a threshold is a decision for the user: record who, when and why in
+# <run>/decisions.md. Why each one exists: references/checks.md.
+
+activation_mcc: 0.6          # fires_when predicts firing (MCC; F1 rewards always-on units)
+condition_true_share: 0.7    # off only where the condition holds -> at least this share of the full damage
+condition_false_share: 0.3   # off only where it doesn't hold -> at most this share
+min_drop_frac: 0.25          # switching the unit off drops mean return by at least this fraction of baseline...
+max_p: 0.01                  # ...with a paired test p below this
+tonic_frac: 0.8              # a unit on more than this share of states is "tonic"
+replacement_recovery: 0.75   # tonic: replacing the unit by its strength formula recovers this share of the damage
+group_superadditive: 1.5     # group: joint drop at least this times the sum of single drops
+regime_recovery: 0.85        # regimes: running one linear controller per regime keeps this share of return
+edit_return_frac: 0.9        # edits: return stays at or above this fraction of the original
+edit_max_outcome_rise: 0.05  # edits: a bad outcome rate (e.g. dropped) rises by at most this
+edit_max_unintended: 0.05    # edits: share of states with an unintended behavior change, per rule
+continuous_change_tol: 0.1   # edits, continuous actions: an action change smaller than this doesn't count
+
+# ---- behavior-group workflow (SKILL.md steps 1-8)
+metric_stability: 0.25       # step 1: a member metric's standard error <= this x goal_size x |mean| (val episodes)
+scope_coverage: 0.8          # step 1: >= this share of the metric comes from in-scope steps
+member_overlap: 0.1          # step 1: each member shares >= this share of states (or a target output) with another
+group_max_scope: 0.6         # step 1: (information only now) the members' scopes together cover this share of states
+group_max_members: 4         # step 1
+localize_min_effect: 0.02    # step 2: a candidate moves its member metric by >= this (relative), and beats the null p90
+absolute_min_effect_frac: 0.25  # steps 2, 5 (and keep tolerance, 5/8): for `change: absolute` behaviors without min_effect,
+                             # the smallest useful change is this x the behavior's goal_size (else the group's), in its own
+                             # units (e.g. metres), instead of the relative localize_min_effect
+localize_min_explained: 0.3  # step 2: (information only now) candidates' share of the whole-layer effect
+null_margin: 2.0             # step 2: a candidate's |effect| must exceed this x its null's 90th percentile
+min_firing_states: 100       # step 3: fewer val firing states than this -> the MCC check is reported as weak
+max_candidates: 20           # step 2: more means the group is too large
+subset_link_min: 2           # step 2b: members sharing >= this many candidates go in one subset
+subset_max_candidates: 8     # step 2b
+compensation_rise: 0.2       # step 4: another candidate's activity rises >= this when one is weakened x0.6
+neighbor_tol: 0.1            # steps 4, 5, 8: a kept behavior may move at most this (relative, or an outcome rate) unless
+                             # group.yaml sets tolerance; other `change: absolute` behaviors default to their own min_effect
+group_min_explained: 0.6     # checkpoint A: (information only now) verified cards' share of the whole-layer effect
+additivity_tol: 0.3          # step 7: combined edit within this of the sum of single edits
+prediction_tol: 0.5          # step 8: actual change within this of the predicted change
+goal_tolerance: 0.15         # step 8: the goal is met at >= (1 - this) x the requested size, in the requested direction
+min_safe_random: 5           # step 8: fewer safe random edits than this -> beats_random is weak (not failed, not passed)
+unit_min_mcc: 0.9            # step 3 for new units (design-unit): the new unit is on (s > 0.5) where the intended condition holds (MCC, val)
+unit_max_off_target: 0.01    # design-unit: at most this share of the states where the intended condition is false have s > 0.01

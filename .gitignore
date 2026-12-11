@@ -1,0 +1,16 @@
+.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+SDP/
+runs/
+mujoco_menagerie/
+dashboard/saved/
+dashboard/agent_runs/
+physical/logs/
+*.sqlite
+/workspace*/
+.claude/settings.local.json
+dist/
+build/
+.superpowers/

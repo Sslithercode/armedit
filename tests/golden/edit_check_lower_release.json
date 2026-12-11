@@ -1,0 +1,109 @@
+{
+ "passed": true,
+ "failed": [],
+ "weak_checks": [
+  "beats_random",
+  "cards_hold"
+ ],
+ "effects_val": {
+  "release_z": -0.0398,
+  "success": 0.0,
+  "wrong_bin": 0.0,
+  "dropped": 0.0,
+  "length": -0.0917,
+  "release_x": 0.0028,
+  "release_y": -0.0007,
+  "return_frac": 1.0
+ },
+ "checks": {
+  "goal:release_z": {
+   "value": {
+    "measured": -0.0398,
+    "requested_size": 0.035,
+    "direction": "decrease",
+    "tolerance": 0.15
+   },
+   "need": "decrease by >= (1 - 0.15) x 0.035 = 0.02975",
+   "ok": true
+  },
+  "predicted:release_z": {
+   "value": {
+    "actual": -0.0398,
+    "predicted": -0.0397,
+    "compared_with": "plan.yaml prediction"
+   },
+   "need": "within 50% of the prediction",
+   "ok": true
+  },
+  "keep:success": {
+   "value": 0.0,
+   "need": "|change| <= 0.1 (tolerance in group.yaml)",
+   "ok": true
+  },
+  "keep:wrong_bin": {
+   "value": 0.0,
+   "need": "|change| <= 0.05 (tolerance in group.yaml)",
+   "ok": true
+  },
+  "keep:dropped": {
+   "value": 0.0,
+   "need": "|change| <= 0.05 (tolerance in group.yaml)",
+   "ok": true
+  },
+  "keep:length": {
+   "value": -0.0917,
+   "need": "|change| <= 0.25 (tolerance in group.yaml)",
+   "ok": true
+  },
+  "keep:release_x": {
+   "value": 0.0028,
+   "need": "|change| <= 0.01 (tolerance in group.yaml)",
+   "ok": true
+  },
+  "keep:release_y": {
+   "value": -0.0007,
+   "need": "|change| <= 0.01 (tolerance in group.yaml)",
+   "ok": true
+  },
+  "safe": {
+   "value": {
+    "return_frac": 1.0,
+    "bad_outcomes": {
+     "timeout": {
+      "original": 0.0167,
+      "edited": 0.0167,
+      "change": 0.0
+     }
+    }
+   },
+   "need": "return >= 0.9, bad outcomes up <= 0.05",
+   "ok": true
+  },
+  "beats_random": {
+   "value": {
+    "edit": 0.0398,
+    "best_safe_random": null,
+    "safe_random": 0,
+    "random_edits": 10
+   },
+   "need": "beats every safe random edit of the same shape (>= 5 safe random edits to compare with)",
+   "ok": true,
+   "weak": true,
+   "weak_reason": "only 0 of 10 random edits were safe (< min_safe_random 5): too few to compare with"
+  },
+  "cards_hold": {
+   "value": "0/0",
+   "need": "every verified card's fires_when still holds; <= 5% unintended changes where it applies; new units in the plan still detect their intended condition",
+   "ok": true,
+   "weak": true,
+   "weak_reason": "nothing to check: no verified card with a fires_when condition"
+  },
+  "undo_exact": {
+   "value": null,
+   "need": "undo restores the weights bit for bit",
+   "ok": true
+  }
+ },
+ "card_checks_failing": [],
+ "next": "report (say that beats_random, cards_hold are weak, not passed); edit-accept --group release_height --name lower_release if the user wants to build further edits on it"
+}

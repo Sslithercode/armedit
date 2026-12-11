@@ -1,0 +1,106 @@
+"""Task adapters. A task adapter is one Python file that tells the tools everything task-specific.
+See references/task-adapter.md and templates/task_template.py.
+
+Required in the adapter:
+    NAME            short id, used for the run directory
+    DESCRIPTION     the plain-text description of what the policy does
+    make_env()      returns a fresh gymnasium-compatible env
+    load_policy()   returns an armedit.policy.MLPPolicy
+    ACTIONS         names: one per discrete action, or one per continuous action dimension
+    VARIABLES       {name: (fn(obs_batch) -> array, "continuous" | "binary")}: the vocabulary of rules
+Optional:
+    outcome(last_reward, terminated, truncated, info) -> str   e.g. "success" / "wrong_bin" / "dropped" / "timeout"
+    SUCCESS_RETURN  return counted as "solved"
+    METRICS         {name: fn(actions) -> float}  per-episode action metrics, for edit targets
+                    actions: int array (discrete) or (T, dims) float array (continuous)
+    SEEDS           override any of the default seed ranges below
+    INPUTS          names of the raw observation dims, in order (lets edits and probes name inputs)
+"""
+
+import hashlib
+import os
+import importlib.util
+import sys
+from pathlib import Path
+
+import numpy as np
+
+DEFAULT_SEEDS = {
+    "train": range(0, 40),        # state bank: fitting conditions, formulas, clusters
+    "val": range(40, 50),         # state bank: checking rules
+    "test": range(50, 60),        # state bank: held out, final evaluation only
+    "val_extra": range(60, 80),   # state bank top-up for val (ae.py setup --extra-val-episodes N); optional
+    "screen": range(0, 10),       # rollouts: ranking units
+    "select": range(0, 20),       # rollouts: choosing an edit
+    "val_rollouts": range(100, 130),   # rollouts: verifying rules and edits
+    "test_rollouts": range(1000, 1030),  # rollouts: held out, final evaluation only
+}
+
+
+class Task:
+    def __init__(self, path):
+        self.path = Path(path).resolve()
+        spec = importlib.util.spec_from_file_location(f"task_{self.path.stem}", self.path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        self.mod = mod
+        for req in ("NAME", "DESCRIPTION", "make_env", "load_policy", "ACTIONS", "VARIABLES"):
+            if not hasattr(mod, req):
+                raise ValueError(f"task adapter {self.path} is missing {req}")
+        self.name, self.description = mod.NAME, mod.DESCRIPTION
+        self.actions, self.variables = list(mod.ACTIONS), dict(mod.VARIABLES)
+        self.metrics = dict(getattr(mod, "METRICS", {}))
+        self.success_return = getattr(mod, "SUCCESS_RETURN", None)
+        self.inputs = list(getattr(mod, "INPUTS", []))
+        self.seeds = {**DEFAULT_SEEDS, **{k: range(*v) if isinstance(v, tuple) else v
+                                          for k, v in getattr(mod, "SEEDS", {}).items()}}
+
+    def make_env(self):
+        return self.mod.make_env()
+
+    def load_policy(self):
+        # Accepted edits stack: `ae.py edit-accept` saves the current weights version and points
+        # ARMEDIT_BASE at it (set by ae.py for every command, inherited by rollout workers).
+        override = os.environ.get("ARMEDIT_BASE")
+        if override and Path(override).exists():
+            from .policy import load_torch
+            return load_torch(override)
+        return self.mod.load_policy()
+
+    def outcome(self, last_reward, terminated, truncated, info):
+        if hasattr(self.mod, "outcome"):
+            return self.mod.outcome(last_reward, terminated, truncated, info)
+        return "timeout" if truncated else "terminated"
+
+
+def run_dir(task, override=None):
+    d = Path(override) if override else Path.cwd() / "runs" / task.name
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def policy_hash(policy):
+    h = hashlib.sha1()
+    for t in policy.state_dict().values():
+        h.update(t.detach().cpu().numpy().tobytes())
+    return h.hexdigest()[:16]
+
+
+def episode_metrics(task, actions, states=None):
+    """METRICS functions take (actions) or (actions, states)."""
+    import inspect
+    out = {}
+    for k, fn in task.metrics.items():
+        two = len(inspect.signature(fn).parameters) >= 2
+        out[k] = float(fn(actions, states) if two else fn(actions))
+    return out
+
+
+def action_summary(task, actions, discrete):
+    if discrete:
+        a = np.asarray(actions, dtype=int)
+        return {f"share_{n}": float(np.mean(a == i)) for i, n in enumerate(task.actions)}
+    a = np.asarray(actions, dtype=float)
+    return {**{f"mean_{n}": float(a[:, i].mean()) for i, n in enumerate(task.actions)},
+            **{f"absmean_{n}": float(np.abs(a[:, i]).mean()) for i, n in enumerate(task.actions)}}
