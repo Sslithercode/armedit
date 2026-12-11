@@ -39,6 +39,6 @@ group_min_explained: 0.6     # checkpoint A: (information only now) verified car
 additivity_tol: 0.3          # step 7: combined edit within this of the sum of single edits
 prediction_tol: 0.5          # step 8: actual change within this of the predicted change
 goal_tolerance: 0.15         # step 8: the goal is met at >= (1 - this) x the requested size, in the requested direction
-min_safe_random: 5           # step 8: fewer safe random edits than this -> beats_random is weak (not failed, not passed)
+min_safe_random: 5           # step 8: fewer safe random edits than this -> beats_random is weak (still fails if a safe random edit beat it)
 unit_min_mcc: 0.9            # step 3 for new units (design-unit): the new unit is on (s > 0.5) where the intended condition holds (MCC, val)
 unit_max_off_target: 0.01    # design-unit: at most this share of the states where the intended condition is false have s > 0.01

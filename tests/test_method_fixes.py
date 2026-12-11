@@ -149,14 +149,29 @@ def test_request_check_old_status_reach_fallback(tmp_path, monkeypatch):
     assert W.request_check(ctx, args)["passed"]
 
 
-def test_request_check_gap_passes(tmp_path, monkeypatch):
+def test_request_check_gap_reachable_passes(tmp_path, monkeypatch):
+    gdir, ctx, args = _request_setup(tmp_path, monkeypatch, reach=_ONLY_DOWN,
+                                     gaps=[{"unit": "px", "reason": "can't be moved further safely"}])
+    _write_req(gdir, "decrease")                          # -0.035 reaches 0.85 x 0.03
+    out = W.request_check(ctx, args)
+    assert out["passed"], out
+    c = B.status(gdir)["checkpoints"]["6_request"]["checks"]["reach:px"]
+    assert c["ok"] and c["value"]["recorded_gap"] is True
+
+
+def test_request_check_gap_unreachable_fails(tmp_path, monkeypatch):
+    """A recorded gap means the rulebook knows the change can't be reached safely: request-check refuses it."""
     gdir, ctx, args = _request_setup(tmp_path, monkeypatch, reach=_ONLY_DOWN,
                                      gaps=[{"unit": "px", "reason": "can't be moved that far safely"}])
     _write_req(gdir, "increase")
     out = W.request_check(ctx, args)
-    assert out["passed"], out
+    assert not out["passed"] and out["failed"] == ["reach:px"]
     c = B.status(gdir)["checkpoints"]["6_request"]["checks"]["reach:px"]
-    assert c["ok"] and c["value"]["passes_as_recorded_gap"] is True
+    assert c["value"]["recorded_gap"] is True
+    assert "none in the requested direction" in c["need"] and "tell the user" in c["need"] and "shrink" in c["need"]
+    short = {**_ONLY_DOWN, "decrease": {**_ONLY_DOWN["decrease"], "change": -0.02}}
+    c = W.reach_request_check(short, "decrease", 0.03, TOL, gap=True)
+    assert not c["ok"] and "-0.02" in c["need"] and "tell the user" in c["need"]
 
 
 # ---------------------------------------------------------------- plan-check: the prediction reaches the goal
@@ -165,6 +180,9 @@ def test_plan_check_opposite_prediction_fails():
     c = W.goal_check(-0.0027, "increase", 0.03, TOL)
     assert not c["ok"]
     assert "the plan can't reach the goal: re-plan from the dose curves, or tell the user the largest safe change" in c["need"]
+    # no rulebook reach in the requested direction: say so, never fall back to the plan's own prediction
+    assert "(none in the requested direction)" in c["need"] and "-0.0027)" not in c["need"]
+    assert "(0.02)" in W.goal_check(-0.0027, "increase", 0.03, TOL, largest=0.02)["need"]
 
 
 def test_plan_check_short_prediction_fails():

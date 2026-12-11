@@ -1819,9 +1819,13 @@ def rulebook_reach(gdir):
     return out
 
 
+NO_REACH = "none in the requested direction"
+
+
 def reach_request_check(reach, direction, size, tol, gap):
-    """request-check `reach:<member>`: the rulebook reaches >= (1 - tol) x size safely in the requested direction,
-    or the member is a recorded gap."""
+    """request-check `reach:<member>`: the rulebook reaches >= (1 - tol) x size safely in the requested direction.
+    A recorded gap does not excuse it: the gap says the rulebook already knows the change can't be reached safely,
+    so the user is told (or the request shrunk) before any plan is written."""
     other = "decrease" if direction == "increase" else "increase"
     want, opp = reach_in_direction(reach, direction), reach_in_direction(reach, other)
     need_size = round((1 - tol) * size, 6)
@@ -1830,26 +1834,29 @@ def reach_request_check(reach, direction, size, tol, gap):
              f"reachable_{direction}": want, f"reachable_{other}": opp,
              "source": ("rulebook per-direction reach" if reach and ("increase" in reach or "decrease" in reach)
                         else "rulebook overall best change (older rulebook: its sign only)" if reach
-                        else "no safe dose-curve point")}
-    if gap:
-        value["passes_as_recorded_gap"] = not ok
-    need = (f"a safe dose-curve point moves it {direction} by >= (1 - {tol}) x {size} = {need_size}, or a recorded gap")
-    if not ok and not gap:
+                        else "no safe dose-curve point"),
+             **({"recorded_gap": True} if gap else {})}
+    need = f"a safe dose-curve point moves it {direction} by >= (1 - {tol}) x {size} = {need_size}"
+    if not ok:
         need += (f"; reachable safely: {direction} {want if want is not None else 'none'}, "
                  f"{other} {opp if opp is not None else 'none'}")
-    return B.chk(value, need, ok or gap)
+        if gap:
+            need += (f"; recorded as a gap: the largest safe change is "
+                     f"{want if want is not None else NO_REACH}: tell the user, or shrink the request")
+    return B.chk(value, need, ok)
 
 
 def goal_check(pred, direction, size, tol, largest=None):
-    """plan-check `goal:<member>`: the prediction is in the requested direction and >= (1 - tol) x size."""
+    """plan-check `goal:<member>`: the prediction is in the requested direction and >= (1 - tol) x size. `largest`
+    is the rulebook's safe reach in the requested direction (None: there is none)."""
     need_size = round((1 - tol) * size, 6)
     ok = pred is not None and goal_met(float(pred), direction, size, tol)
     need = f"predicted {direction} by >= (1 - {tol}) x {size} = {need_size}"
     if not ok:
         need += (f"; the plan can't reach the goal: re-plan from the dose curves, or tell the user the largest safe "
-                 f"change ({largest if largest is not None else pred})")
+                 f"change ({largest if largest is not None else NO_REACH})")
     return B.chk({"prediction": pred, "direction": direction, "requested_size": size, "tolerance": tol,
-                  **({"largest_safe_change": largest} if largest is not None else {})}, need, ok)
+                  "largest_safe_change": largest if largest is not None else NO_REACH}, need, ok)
 
 
 def group_final_eval(ctx, args):
@@ -2004,7 +2011,7 @@ def request_check(ctx, args):
     if not req.get("change"):
         checks["change"] = B.chk(None, "at least one change", False)
     # the rulebook can move each requested member that far safely in the requested direction (the same tolerance
-    # edit-check uses for the goal), or the member is a recorded gap
+    # edit-check uses for the goal); a recorded gap does not excuse it (the gap says it can't be reached safely)
     reach = rulebook_reach(gdir)
     gap_names = {x.get("unit") for x in B.read_yaml(gdir / "gaps.yaml", []) or [] if isinstance(x, dict)}
     for c in req.get("change", []):
@@ -2033,7 +2040,7 @@ def request_check(ctx, args):
     if short:
         why = "; ".join(f"{f[len('reach:'):]}: {checks[f]['need'].split('; ', 1)[-1]}" for f in short)
         nxt = (f"no card reaches the request safely in the requested direction ({why}): widen a dose curve or find "
-               f"another card (back to step 5 / checkpoint A), or tell the user the largest safe change"
+               f"another card (back to step 5 / checkpoint A), or tell the user the largest safe change, or shrink the request"
                + ("; " + nxt if len(short) < len(fails) else ""))
     B.record(gdir, "6_request", passed, checks, nxt, {"edit": args.name})
     return {"passed": passed, "failed": fails, "baseline": {n: base.get(f"beh_{n}") for n in nm}, "next": nxt}
@@ -2204,7 +2211,7 @@ def plan_check(ctx, args):
            "if nothing reaches the goal safely, tell the user the largest safe change")
     if not passed and any(f.startswith("goal:") for f in fails):
         nxt = ("the plan can't reach the goal: re-plan from the dose curves, or tell the user the largest safe change ("
-               + ", ".join(f"{f[len('goal:'):]}: {checks[f]['value'].get('largest_safe_change', checks[f]['value']['prediction'])}"
+               + ", ".join(f"{f[len('goal:'):]}: {checks[f]['value']['largest_safe_change']}"
                            for f in fails if f.startswith("goal:")) + ")"
                + ("; also " + nxt if any(not f.startswith("goal:") and f != "user_approved" for f in fails) else ""))
     B.record(gdir, "7_plan", passed, checks, nxt, {"edit": args.name})
