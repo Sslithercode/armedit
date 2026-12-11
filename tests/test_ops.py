@@ -1,0 +1,188 @@
+"""The operations layer (armedit.ops): the command table matches the old ae.py parser, run_op returns and
+logs, group steps keep their checkpoint gate.
+
+    uv run python -m pytest tests/test_ops.py -q
+"""
+
+import argparse
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+ARCHIVE = ROOT / "SDP" / "archive" / "ae_py_2026-12-10.py"
+
+
+@pytest.fixture(autouse=True)
+def _isolate(monkeypatch, tmp_path_factory):
+    monkeypatch.delenv("ARMEDIT_WORKSPACE", raising=False)
+    monkeypatch.delenv("ARMEDIT_BASE", raising=False)
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+
+
+class _Captured(Exception):
+    def __init__(self, parser):
+        self.parser = parser
+
+
+def old_parser():
+    """The archived ae.py builds its parser inside main() and parses at the end: load the archive by path and
+    intercept ArgumentParser.parse_args, so the finished parser is captured and no command runs.
+    SDP/ is git-ignored: on a clone without the archive the comparison cannot run."""
+    if not ARCHIVE.is_file():
+        pytest.skip(f"{ARCHIVE} (the archived ae.py, git-ignored under SDP/) is not present")
+    spec = importlib.util.spec_from_file_location("ae_archive_2026_12_10", ARCHIVE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def capture(self, *a, **k):
+        raise _Captured(self)
+
+    orig = argparse.ArgumentParser.parse_args
+    argparse.ArgumentParser.parse_args = capture
+    try:
+        mod.main()
+    except _Captured as c:
+        return c.parser
+    finally:
+        argparse.ArgumentParser.parse_args = orig
+    raise AssertionError("ae.py main() never called parse_args")
+
+
+def _subparsers(ap):
+    act = next(a for a in ap._actions if isinstance(a, argparse._SubParsersAction))
+    helps = {c.dest: c.help for c in act._choices_actions}
+    return act.choices, helps
+
+
+def _options(p):
+    out = {}
+    for a in p._actions:
+        if isinstance(a, argparse._HelpAction):
+            continue
+        out[a.dest] = {"flags": tuple(a.option_strings), "default": a.default, "required": a.required,
+                       "choices": tuple(a.choices) if a.choices else None, "help": a.help or "",
+                       "type": a.type, "store_true": isinstance(a, argparse._StoreTrueAction)}
+    return out
+
+
+def test_command_table_matches_old_parser():
+    from armedit.ops import COMMANDS
+
+    subs, helps = _subparsers(old_parser())
+    assert list(COMMANDS) == list(subs)
+    for name, p in subs.items():
+        cmd = COMMANDS[name]
+        assert cmd.help == helps[name], name
+        old = _options(p)
+        assert old.pop("task")["flags"] == ("--task",) and old.pop("run")["flags"] == ("--run",)
+        assert [x.name for x in cmd.params] == list(old), name
+        for prm in cmd.params:
+            o = old[prm.name]
+            where = f"{name} --{prm.name}"
+            assert o["flags"] == ("--" + prm.name.replace("_", "-"),), where
+            assert prm.flag == o["store_true"], where
+            assert prm.required == o["required"], where
+            assert prm.default == o["default"], where
+            assert prm.choices == o["choices"], where
+            assert prm.help == o["help"], where
+            assert prm.type is (bool if o["store_true"] else (o["type"] or str)), where
+        assert cmd.group == any(x.name == "group" and x.required for x in cmd.params), name
+
+
+def test_run_op_returns_and_logs(tmp_path):
+    from armedit.ops import run_op
+    from armedit.workspace import init_workspace
+
+    ws = init_workspace(tmp_path / "ws")
+    rd = ws.run_dir("so100/sort")
+    log = rd / "log.jsonl"
+    before = len(log.read_text().splitlines()) if log.exists() else 0
+    out = run_op("rulebook", "so100/sort", ws, show=True)
+    assert isinstance(out, dict) and out["rules"] == 0 and out["list"] == []
+    lines = log.read_text().splitlines()
+    assert len(lines) == before + 1
+    rec = json.loads(lines[-1])
+    assert rec["command"] == "rulebook" and "armedit_version" in rec
+    saved = json.loads((rd / "results" / "rulebook.json").read_text())
+    assert saved.pop("armedit_version")
+    assert saved == out
+
+
+def test_run_op_rejects_unknown_params(tmp_path):
+    from armedit.ops import run_op
+    from armedit.workspace import init_workspace
+
+    ws = init_workspace(tmp_path / "ws", examples=False)
+    with pytest.raises(TypeError, match="nope"):
+        run_op("rulebook", "so100/sort", ws, nope=1)
+    with pytest.raises(TypeError, match="unit"):
+        run_op("profile", "so100/sort", ws)          # --unit is required
+    with pytest.raises(KeyError, match="no-such"):
+        run_op("no-such", "so100/sort", ws)
+
+
+def _fresh_group(ws):
+    src = ws.run_dir("so100/sort") / "groups" / "release_height" / "group.yaml"
+    g = ws.run_dir("so100/sort") / "groups" / "fresh"
+    g.mkdir(parents=True)
+    shutil.copy(src, g / "group.yaml")
+    return g
+
+
+def test_group_step_refuses_before_prerequisite(tmp_path):
+    from armedit.ops import OpRefused, run_op
+    from armedit.workspace import init_workspace
+
+    ws = init_workspace(tmp_path / "ws")
+    g = _fresh_group(ws)
+    rd = ws.run_dir("so100/sort")
+
+    want = {"refused": True, "missing_checkpoints": ["2b_subsets"],
+            "what_they_are": {"2b_subsets": "split into subsets (subsets)"},
+            "how": "pass them first, or re-run with --force-reason '<why>' (logged to decisions.md)"}
+    if ARCHIVE.is_file():      # today's refusal, from the archived ae.py on the same run folder (SDP/ is git-ignored)
+        old = subprocess.run([sys.executable, str(ARCHIVE), "sensitivity", "--task", "so100/sort", "--run", str(rd),
+                              "--group", "fresh", "--cand", "L2.n5"], capture_output=True, text=True, cwd=ROOT)
+        assert old.returncode == 1, old.stderr
+        assert json.loads(old.stderr.strip().splitlines()[-1]) == want
+
+    with pytest.raises(OpRefused) as e:
+        run_op("sensitivity", "so100/sort", ws, group="fresh", cand="L2.n5")
+    assert isinstance(e.value, SystemExit)
+    assert json.loads(e.value.code) == want
+    assert e.value.result == want
+    assert not (g / "decisions.md").exists()
+
+    # forced: the gate lets it through (it then stops at the next missing input, candidates.json) and logs why
+    with pytest.raises(SystemExit) as e:
+        run_op("sensitivity", "so100/sort", ws, group="fresh", cand="L2.n5", force_reason="unit test")
+    assert "localize" in str(e.value.code)
+    assert "forced past unpassed checkpoint(s) ['2b_subsets']: unit test" in (g / "decisions.md").read_text()
+
+
+def test_versioned_yaml_files(tmp_path):
+    """edit_card.yaml, plan.yaml and status.yaml carry schema_version 1 and armedit_version; other files don't."""
+    import yaml
+
+    from armedit import __version__
+    from armedit import behavior as B
+
+    B.record(tmp_path, "1_group", True, {}, "next")
+    st = yaml.safe_load((tmp_path / "status.yaml").read_text())
+    assert st["schema_version"] == 1 and st["armedit_version"] == __version__
+    assert st["checkpoints"]["1_group"]["passed"] is True
+    B.record(tmp_path, "2_localize", False, {}, "again")          # re-read and re-written: still one stamp
+    st = yaml.safe_load((tmp_path / "status.yaml").read_text())
+    assert st["schema_version"] == 1 and set(st["checkpoints"]) == {"1_group", "2_localize"}
+    for name in ("edit_card.yaml", "plan.yaml"):
+        B.write_yaml(tmp_path / name, {"passed": True})
+        d = yaml.safe_load((tmp_path / name).read_text())
+        assert d == {"schema_version": 1, "armedit_version": __version__, "passed": True}
+    B.write_yaml(tmp_path / "group.yaml", {"name": "g"})
+    assert yaml.safe_load((tmp_path / "group.yaml").read_text()) == {"name": "g"}

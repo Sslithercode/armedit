@@ -157,7 +157,15 @@ def read_yaml(p, default=None):
     return (yaml.safe_load(p.read_text()) if p.exists() else None) or default
 
 
+VERSIONED = ("edit_card.yaml", "plan.yaml", "status.yaml")     # files other tools read: stamped with their format
+SCHEMA_VERSION = 1
+
+
 def write_yaml(p, data):
+    if Path(p).name in VERSIONED and isinstance(data, dict):
+        from . import __version__
+        data = {"schema_version": SCHEMA_VERSION, "armedit_version": __version__,
+                **{k: v for k, v in data.items() if k not in ("schema_version", "armedit_version")}}
     Path(p).write_text(yaml.safe_dump(_plain(data), sort_keys=False, width=110))
 
 

@@ -1,0 +1,105 @@
+"""Plumbing shared by every operation: the context (task, run folder, thresholds), the rollout runner, and
+`emit`, which saves results/<command>.json and appends a log.jsonl line (moved from ae.py)."""
+from __future__ import annotations
+
+import json
+import os
+import time
+
+from .. import __version__, checks, rollouts
+from ..task import Task, run_dir
+
+
+class OpRefused(SystemExit):
+    """A command refused to run (a checkpoint gate, an op kind it does not handle): the same SystemExit ae.py
+    raised, so the CLI exits 1 with the same message. `result` is the refusal parsed as JSON (None if it is text)."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        try:
+            self.result = json.loads(code) if isinstance(code, str) else None
+        except ValueError:
+            self.result = None
+
+
+def parse_unit(u):
+    layer, j = u.split(".n")
+    return layer, int(j)
+
+
+def emit(ctx, command, result, target=""):
+    """Save the full result, log the call, and return the result (the CLI prints it)."""
+    rd = ctx["run"]
+    (rd / "results").mkdir(exist_ok=True)
+    name = f"{command}{'-' + target if target else ''}".replace("/", "_").replace(" ", "")
+    saved = {**result, "armedit_version": __version__} if isinstance(result, dict) else result
+    (rd / "results" / f"{name}.json").write_text(json.dumps(saved, indent=1, default=float))
+    with open(rd / "log.jsonl", "a") as f:
+        f.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "command": command, "args": ctx["argv"],
+                            "seconds": round(time.time() - ctx["t0"], 1),
+                            "passed": result.get("passed") if isinstance(result, dict) else None,
+                            "armedit_version": __version__}, default=float) + "\n")
+    return result
+
+
+def legacy_key(task):
+    """The registry key a task's runs live under in a workspace: the registry key itself, or for a classic
+    adapter file its NAME (the legacy shims tasks/so100_sort.py etc. keep NAME "so100_sort" -> "so100/sort")."""
+    if task.spec is not None:
+        return task.ref
+    from ..registry import tasks
+    guess = task.name.replace("_", "/", 1)
+    return guess if guess in tasks(task.workspace) else task.name
+
+
+def context(task, workspace, run=None, argv=None):
+    """task: a Task, a registry name or an adapter path. run: an explicit run folder (relative to the current
+    folder, as ae.py's --run); otherwise the workspace's run folder for the task (with no workspace, today's
+    default runs/<task NAME> under the current folder)."""
+    ws_root = workspace.root if workspace is not None else None
+    t = task if isinstance(task, Task) else Task(task, workspace=ws_root)
+    if run:
+        rd = run_dir(t, run)
+    elif workspace is not None:
+        rd = workspace.run_dir(legacy_key(t))
+    else:
+        rd = run_dir(t)
+    if (rd / "base" / "current.pt").exists():      # stacked edits (edit-accept): later commands use them
+        os.environ["ARMEDIT_BASE"] = str((rd / "base" / "current.pt").resolve())
+    return {"task": t, "run": rd, "argv": list(argv or []), "t0": time.time(), "T": checks.thresholds(rd)}
+
+
+def runner(ctx, group=None):
+    """With a group, every episode also measures the group's members and neighbors."""
+    if "runner" not in ctx:
+        behaviors = None
+        if group:
+            from .. import behavior as B
+            g = B.load_group(B.group_dir(ctx["run"], group))
+            B.ABSOLUTE = {b["name"] for b in g.get("members", []) + g.get("neighbors", []) if b.get("change") == "absolute"}
+            behaviors = B.behavior_specs(g)
+        ctx["runner"] = rollouts.Runner(ctx["task"], ctx["run"], behaviors=behaviors)
+    return ctx["runner"]
+
+
+def seeds(ctx, name):
+    return list(ctx["task"].seeds[name])
+
+
+def trim(stats):
+    return {k: (round(v, 3) if isinstance(v, float) else v) for k, v in stats.items() if k != "returns"}
+
+
+def survey_path(ctx):
+    return ctx["run"] / "survey.json"
+
+
+def wf(fn, label):
+    """A behavior-group workflow step (armedit.workflow) as a command: run it, emit under group-member-cand-name."""
+    def cmd(ctx, args):
+        target = "-".join(str(x) for x in (getattr(args, "group", None), getattr(args, "member", None),
+                                           getattr(args, "cand", None), getattr(args, "name", None)) if x)
+        return emit(ctx, label, fn(ctx, args), target)
+    cmd.__name__ = f"wf_{fn.__name__}"
+    return cmd
+

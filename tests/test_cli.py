@@ -1,0 +1,107 @@
+"""The `armedit` CLI and the legacy ae.py entry point.
+
+    uv run python -m pytest tests/test_cli.py -q
+"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+AE = ROOT / ".claude" / "skills" / "arm-edit-agent" / "scripts" / "ae.py"
+
+
+@pytest.fixture(autouse=True)
+def _isolate(monkeypatch, tmp_path_factory):
+    monkeypatch.delenv("ARMEDIT_WORKSPACE", raising=False)
+    monkeypatch.delenv("ARMEDIT_BASE", raising=False)
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+
+
+def test_cli_lists_tasks(capsys):
+    from armedit.cli.main import main
+
+    assert main(["tasks"]) == 0
+    out = capsys.readouterr().out.split()
+    for k in ("so100/sort", "so100/stack", "so100/transport"):
+        assert k in out
+
+
+def test_cli_init_and_command(tmp_path, capsys):
+    from armedit.cli.main import main
+
+    assert main(["init", str(tmp_path / "ws")]) == 0
+    assert (tmp_path / "ws" / "armedit.toml").is_file()
+    capsys.readouterr()
+    assert main(["rulebook", "--task", "so100/sort", "--workspace", str(tmp_path / "ws"), "--show"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["rules"] == 0
+    assert (tmp_path / "ws" / "runs" / "so100" / "sort" / "results" / "rulebook.json").exists()
+
+
+def test_cli_command_help_is_generated(capsys):
+    from armedit.cli.main import main
+
+    with pytest.raises(SystemExit) as e:
+        main(["edit-check", "--help"])
+    assert e.value.code == 0
+    h = capsys.readouterr().out
+    for flag in ("--task", "--workspace", "--group", "--force-reason", "--goal", "--random"):
+        assert flag in h
+
+
+def test_cli_without_workspace_says_how(tmp_path, capsys):
+    from armedit.cli.main import main
+
+    with pytest.raises(SystemExit) as e:
+        main(["rulebook", "--task", "so100/sort"])
+    assert "armedit init" in str(e.value.code)
+
+
+def test_legacy_ae_args(tmp_path, monkeypatch, capsys):
+    """Today's ae.py arguments: an adapter path and an explicit --run (relative to the current folder)."""
+    from armedit.cli.main import legacy_context
+    from armedit.cli.main import legacy_main
+    from armedit.registry import get_task
+
+    ctx = legacy_context(str(ROOT / "tasks" / "so100_sort.py"), None, None)
+    sort = get_task("so100/sort")
+    assert ctx["task"].actions == list(sort.actions) and ctx["task"].description == sort.description
+    assert ctx["key"] == "so100/sort"
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(ROOT / "tasks" / "so100_sort.py"),
+                                      "--run", "runs/so100_sort", "--show"])
+    legacy_main()
+    out = json.loads(capsys.readouterr().out)
+    assert out["rules"] == 0
+    assert (tmp_path / "runs" / "so100_sort" / "results" / "rulebook.json").exists()
+    rec = json.loads((tmp_path / "runs" / "so100_sort" / "log.jsonl").read_text().splitlines()[-1])
+    assert rec["args"][0] == "rulebook" and rec["command"] == "rulebook"
+
+
+def test_legacy_without_run_uses_workspace(tmp_path, monkeypatch, capsys):
+    from armedit.cli.main import legacy_main
+    from armedit.workspace import init_workspace
+
+    init_workspace(tmp_path / "ws", examples=False)
+    monkeypatch.setenv("ARMEDIT_WORKSPACE", str(tmp_path / "ws"))
+    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(ROOT / "tasks" / "so100_sort.py")])
+    legacy_main()
+    assert (tmp_path / "ws" / "runs" / "so100" / "sort" / "results" / "rulebook.json").exists()
+
+
+def test_ae_shim_subprocess_refusal(tmp_path):
+    """The ae.py shim, as the old dashboard runs it: a checkpoint refusal exits 1 with the same JSON."""
+    run = tmp_path / "run"
+    (run / "groups" / "g").mkdir(parents=True)
+    src = ROOT / "src" / "armedit" / "examples" / "runs" / "so100" / "sort" / "groups" / "release_height" / "group.yaml"
+    (run / "groups" / "g" / "group.yaml").write_text(src.read_text())
+    p = subprocess.run([sys.executable, str(AE), "subsets", "--task", "tasks/so100_sort.py", "--run", str(run),
+                        "--group", "g"], capture_output=True, text=True, cwd=ROOT)
+    assert p.returncode == 1, p.stderr
+    err = json.loads(p.stderr.strip().splitlines()[-1])
+    assert err["refused"] and err["missing_checkpoints"] == ["2_localize"]

@@ -155,3 +155,74 @@ def test_stack_expert_matches_old():
 
 def test_transport_expert_matches_old():
     _expert_matches_golden("transport")
+
+
+# ---------------------------------------------------------------- operations layer vs the old ae.py (golden CLI output)
+
+ROOT = Path(__file__).resolve().parents[1]
+IGNORED = {"armedit_version", "schema_version"}      # new version stamps; the golden files have no timing fields
+
+
+def _diff(got, want, path=""):
+    """Every difference between two JSON values: numbers to 1e-6, everything else exactly."""
+    if isinstance(want, dict) and isinstance(got, dict):
+        out = []
+        for k in sorted(set(want) | set(got)):
+            if k in IGNORED:
+                continue
+            if k not in got or k not in want:
+                out.append(f"{path}/{k}: {'missing' if k not in got else 'unexpected'}")
+            else:
+                out += _diff(got[k], want[k], f"{path}/{k}")
+        return out
+    if isinstance(want, list) and isinstance(got, list):
+        if len(got) != len(want):
+            return [f"{path}: length {len(got)} != {len(want)}"]
+        return [d for i, (a, b) in enumerate(zip(got, want)) for d in _diff(a, b, f"{path}[{i}]")]
+    if isinstance(want, bool) or isinstance(got, bool) or not isinstance(want, (int, float)) \
+            or not isinstance(got, (int, float)):
+        return [] if got == want and type(got) is type(want) else [f"{path}: {got!r} != {want!r}"]
+    return [] if _same_metric(float(got), float(want)) else [f"{path}: {got!r} != {want!r}"]
+
+
+@pytest.fixture
+def ws(tmp_path, monkeypatch):
+    from armedit.workspace import init_workspace
+    monkeypatch.delenv("ARMEDIT_WORKSPACE", raising=False)
+    monkeypatch.delenv("ARMEDIT_BASE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    return init_workspace(tmp_path / "ws")
+
+
+def test_edit_check_lower_release_matches_golden(ws):
+    """The golden run folder (a copy of runs/so100_sort) had its state bank; the example workspace ships without
+    one (it is large and rebuilt deterministically), so build it first, as `setup` would."""
+    from armedit import bank
+    from armedit.ops import run_op
+    from armedit.rollouts import Runner
+    from armedit.task import Task
+
+    r = Runner(Task("so100/sort", workspace=ws.root), ws.run_dir("so100/sort"))
+    try:
+        bank.build(r, ws.run_dir("so100/sort"))
+    finally:
+        r.close()
+        r.db.close()
+    got = run_op("edit-check", "so100/sort", ws, group="release_height", name="lower_release")
+    want = json.loads((GOLDEN / "edit_check_lower_release.json").read_text())
+    bad = _diff(json.loads(json.dumps(got, default=float)), want)
+    assert not bad, bad
+
+
+@pytest.mark.parametrize("name", ["sort", "stack", "transport"])
+def test_setup_matches_golden(ws, name):
+    """As recorded (tools/golden/record_golden.py): `setup --task tasks/so100_<name>.py --no-bank`; the adapter
+    shim keeps the old NAME, so `task` is still "so100_<name>"."""
+    from armedit.ops import run_op
+
+    got = run_op("setup", str(ROOT / "tasks" / f"so100_{name}.py"), ws, no_bank=True)
+    want = json.loads((GOLDEN / f"setup_so100_{name}.json").read_text())
+    bad = _diff(json.loads(json.dumps(got, default=float)), want)
+    assert not bad, bad
+    saved = json.loads((ws.run_dir(f"so100/{name}") / "setup.json").read_text())
+    assert not _diff(saved, want)
