@@ -120,7 +120,7 @@ def train_bc(task, out, episodes: int = 3000, epochs: int | None = None, seed: i
     epochs = 40 if epochs is None else epochs
     workers = max(1, (mp.cpu_count() or 2) - 2) if workers is None else workers
     t0 = time.time()
-    torch.manual_seed(seed)
+    torch.manual_seed(seed)   # seeds weight init and batch order; the pre-package trainer left torch unseeded
     X, Y, demo = collect_dataset(task.key, workspace, episodes, max_sigma, seed, workers)
     print(f"collected {len(X)} samples from {episodes} noisy demos in {time.time() - t0:.0f}s; demo outcomes {dict(demo)}",
           flush=True)
@@ -189,7 +189,8 @@ def build_parser():
     ap.add_argument("--hidden", type=int, default=256)
     ap.add_argument("--workers", type=int, default=max(1, (mp.cpu_count() or 2) - 2))
     ap.add_argument("--eval", type=int, default=200)
-    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=0,
+                    help="seeds demos, weight init and batch order; training is reproducible (the old trainer did not seed torch)")
     return ap
 
 

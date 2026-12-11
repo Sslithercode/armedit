@@ -105,3 +105,12 @@ def test_train_refuses_package_dir(tmp_path):
     main(["init", str(ws), "--no-examples"])
     with pytest.raises(SystemExit, match="inside the installed armedit package"):
         main(["train", "so100/sort", "--workspace", str(ws), "--out", str(pkg / "tasks" / "x.pt")])
+
+
+@pytest.mark.parametrize("name", ["class", "import", "nul", "con", "com1", "lpt9", "aux", "prn"])
+def test_new_task_rejects_keywords_and_reserved_names(tmp_path, name):
+    from armedit.tasks.template import write_task
+
+    with pytest.raises(ValueError, match="keyword or a reserved"):
+        write_task(tmp_path, name)
+    assert not (tmp_path / "tasks" / f"{name}.py").exists()

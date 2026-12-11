@@ -2,10 +2,12 @@
 pick-and-lift task (one block; success when it is held above LIFT_Z) built only from `armedit` pieces."""
 from __future__ import annotations
 
+import keyword
 import re
 from pathlib import Path
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+RESERVED_NAMES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}   # Windows device names
 
 TEMPLATE = '''"""__TASK_NAME__: an SO-100 task you own. Edit the scene, the observation, the success rule and the expert below.
 
@@ -106,6 +108,8 @@ def write_task(workspace: Path, name: str, robot: str = "so100") -> Path:
     from armedit.registry import _builtin_tasks
     if not NAME_RE.match(name):
         raise ValueError(f"task name {name!r} must be lowercase letters, digits and underscores, starting with a letter")
+    if keyword.iskeyword(name) or name in RESERVED_NAMES:
+        raise ValueError(f"task name {name!r} is a Python keyword or a reserved Windows device name; pick another")
     if robot != "so100":
         raise ValueError(f"the task template only supports robot 'so100' for now (got {robot!r})")
     if f"{robot}/{name}" in _builtin_tasks():
