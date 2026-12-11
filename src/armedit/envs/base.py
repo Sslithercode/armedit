@@ -10,7 +10,11 @@ object centre is within grasp_radius of the grip point, the object is welded to 
 past jaw["release"] lets it go. Friction grasping is fragile in simulation and isn't what this project
 studies.
 
-Subclasses implement add_objects(spec), reset_task(rng), observe(), task_step() and set max_steps.
+Subclasses implement add_objects(spec), reset_task(rng), observe(), task_step() and set max_steps and
+grasp_object; they may override substep() (called after every physics substep).
+
+The arm's size (n_arm = number of the profile's sim_joints) and the jaw's index (the "Jaw" joint, else
+the last one) come from the robot profile; the arm's joints are the first n_arm qpos/ctrl entries.
 """
 from __future__ import annotations
 
@@ -44,26 +48,32 @@ class ArmEnv(gym.Env):
     metadata = {"render_modes": ["rgb_array"], "render_fps": 50}
 
     max_steps: int
-    grasp_object = "block"           # the body the grasp assist welds to the jaw
+    # Name of the body the grasp assist welds to the jaw. Every task env must set it (class attribute):
+    # it is part of the compiled scene (the inactive "grasp" weld), so it is needed before __init__.
+    grasp_object: str
     obs_names: tuple[str, ...] = ()
 
     def __init__(self, robot: RobotProfile, render_mode: str | None = None):
         self.robot = robot
         self.render_mode = render_mode
         self._renderer = None
+        if not getattr(self, "grasp_object", None):
+            raise TypeError(f"{type(self).__name__} must set the class attribute grasp_object")
+        self.n_arm = n = len(robot.sim_joints)
+        self.jaw_index = robot.sim_joints.index("Jaw") if "Jaw" in robot.sim_joints else n - 1
         self.m = compile_scene(robot, self.add_objects, self.grasp_object)
         self.d = mujoco.MjData(self.m)
         self.home = np.array(robot.home, dtype=np.float64)
         self.action_scale = np.array(robot.action_scale, dtype=np.float64)
         self.frame_skip = robot.frame_skip
-        self.lo, self.hi = self.m.jnt_range[:6, 0].copy(), self.m.jnt_range[:6, 1].copy()
+        self.lo, self.hi = self.m.jnt_range[:n, 0].copy(), self.m.jnt_range[:n, 1].copy()
         self.grip_site = self.m.site("grip").id
         self.tip_site = self.m.site("finger_tip").id
         self.jaw_body = self.m.body(robot.grasp_body).id
         self.object_body = self.m.body(self.grasp_object).id
         self.eq = self.m.equality("grasp").id
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (len(self.obs_names),), np.float32)
-        self.action_space = gym.spaces.Box(-1, 1, (6,), np.float32)
+        self.action_space = gym.spaces.Box(-1, 1, (n,), np.float32)
         self.t = 0
         self.ever_held = False
         self.options = {}
@@ -78,6 +88,9 @@ class ArmEnv(gym.Env):
 
     def observe(self) -> np.ndarray:
         raise NotImplementedError
+
+    def substep(self) -> None:
+        """Called after every physics substep of step() (e.g. to watch contacts). Default: nothing."""
 
     def task_step(self) -> tuple[float, bool, dict]:
         """After the physics and grasp assist of one step (self.t already advanced): reward, terminated,
@@ -96,10 +109,11 @@ class ArmEnv(gym.Env):
 
     def reset_arm(self, rng: np.random.Generator, noise: float = 0.05):
         """Home pose plus uniform joint noise, jaw open; joint targets = joint angles."""
-        q = self.home + rng.uniform(-noise, noise, 6)
-        q[5] = self.robot.jaw["open"]
-        self.d.qpos[:6] = q
-        self.d.ctrl[:6] = q
+        n = self.n_arm
+        q = self.home + rng.uniform(-noise, noise, n)
+        q[self.jaw_index] = self.robot.jaw["open"]
+        self.d.qpos[:n] = q
+        self.d.ctrl[:n] = q
 
     def _attach(self):
         # weld at the current relative pose: data = [anchor(3), relpos(3), relquat(4), torquescale]
@@ -115,7 +129,7 @@ class ArmEnv(gym.Env):
         self.d.eq_active[self.eq] = 1
 
     def _grasp_assist(self):
-        jaw, jaw_cmd = self.d.qpos[5], self.d.ctrl[5]
+        jaw, jaw_cmd = self.d.qpos[self.jaw_index], self.d.ctrl[self.jaw_index]
         if not self.holding() and jaw_cmd < self.robot.jaw["grasp"] and jaw < JAW_SQUEEZED and \
                 np.linalg.norm(self.grasped_pos() - self.grip()) < self.robot.grasp_radius:
             self._attach()
@@ -136,11 +150,13 @@ class ArmEnv(gym.Env):
         return self.observe(), {}
 
     def step(self, action):
+        n = self.n_arm
         a = np.clip(np.asarray(action, dtype=np.float64), -1, 1)
-        self.d.ctrl[:6] = np.clip(self.d.ctrl[:6] + self.action_scale * a, self.lo, self.hi)
+        self.d.ctrl[:n] = np.clip(self.d.ctrl[:n] + self.action_scale * a, self.lo, self.hi)
         for _ in range(self.frame_skip):
-            self.d.qfrc_applied[:6] = self.d.qfrc_bias[:6]      # gravity compensation
+            self.d.qfrc_applied[:n] = self.d.qfrc_bias[:n]      # gravity compensation
             mujoco.mj_step(self.m, self.d)
+            self.substep()
         self._grasp_assist()
         self.t += 1
         reward, term, info = self.task_step()

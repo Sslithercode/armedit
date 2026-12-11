@@ -21,7 +21,6 @@ import mujoco
 import numpy as np
 
 from armedit.envs.base import ArmEnv, compile_scene
-from armedit.envs.ik import WaypointExpert
 from armedit.robots.so100 import PROFILE
 from armedit.task import DEFAULT_SEEDS
 from armedit.tasks.base import TaskSpec
@@ -52,6 +51,7 @@ def build_model():
 class SortEnv(ArmEnv):
     max_steps = MAX_STEPS
     obs_names = OBS_NAMES
+    grasp_object = "block"
 
     def __init__(self, red_prob=0.5, render_mode=None, robot=PROFILE):
         self.red_prob = red_prob
@@ -82,7 +82,8 @@ class SortEnv(ArmEnv):
         return np.concatenate([self.d.qpos[:6], self.d.ctrl[:6], g, b,
                                [float(self.is_red), float(self.holding())], b - g]).astype(np.float32)
 
-    obs = observe       # old name
+    def obs(self):      # old name
+        return self.observe()
 
     # ------------------------------------------------------------ task hooks
     def reset_task(self, rng):
@@ -112,14 +113,15 @@ class SortEnv(ArmEnv):
 # ---------------------------------------------------------------- scripted expert
 
 
-class SortExpert(WaypointExpert):
+class SortExpert(parts.PickExpert):
     """Pure function of the observation: picks a Cartesian waypoint from the situation, solves IK for
-    it (position + fingers pointing down), and returns the clipped joint-target step toward it."""
+    it (position + fingers pointing down), and returns the clipped joint-target step toward it.
+    The pick-up phases (approach, rise, align, descend, close) are shared with the other tasks (parts)."""
 
     PRE_Z, GRASP_DZ, CARRY_Z, DROP_Z = 0.07, 0.004, 0.10, 0.08
 
     def __init__(self):
-        super().__init__(build_model(), PROFILE.home, PROFILE.action_scale)
+        super().__init__(build_model())
 
     def phase(self, o):
         g, b, red, hold = o[12:15], o[15:18], o[18] > 0.5, o[19] > 0.5
@@ -130,34 +132,14 @@ class SortExpert(WaypointExpert):
             return "release" if above_bin and g[2] < self.DROP_Z + 0.03 else "carry"
         if in_any_bin and b[2] < BIN_WALL + 0.02:
             return "home"
-        xy = np.linalg.norm(g[:2] - b[:2])
-        if g[2] > self.PRE_Z - 0.015:                 # high: line up over the block, then go down
-            return "approach" if xy > 0.01 else "descend"
-        if xy > 0.03:                                  # low and far from the block: go up first
-            return "rise"
-        if xy > 0.008:                                 # low and slightly off: correct sideways at this height
-            return "align"
-        if g[2] > b[2] + self.GRASP_DZ + 0.006:
-            return "descend"
-        return "close"
+        return self.pick_phase(g, b)
 
     def waypoint(self, o):
         g, b, red = o[12:15], o[15:18], o[18] > 0.5
         target = BIN["left" if red else "right"]
         ph = self.phase(o)
         jaw_open, jaw_closed = PROFILE.jaw["open"], PROFILE.jaw["closed"]
-        jaw = jaw_open
-        if ph == "approach":
-            p = np.array([b[0], b[1], self.PRE_Z])
-        elif ph == "rise":
-            p = np.array([g[0], g[1], self.PRE_Z])
-        elif ph == "align":
-            p = np.array([b[0], b[1], g[2]])
-        elif ph == "descend":
-            p = np.array([b[0], b[1], b[2] + self.GRASP_DZ])
-        elif ph == "close":
-            p, jaw = np.array([b[0], b[1], b[2] + self.GRASP_DZ]), jaw_closed
-        elif ph == "carry":
+        if ph == "carry":
             jaw = jaw_closed
             far = np.linalg.norm(g[:2] - target) > 0.02
             if far and g[2] < self.CARRY_Z - 0.02:
@@ -166,8 +148,10 @@ class SortExpert(WaypointExpert):
                 p = np.array([target[0], target[1], self.CARRY_Z if far else self.DROP_Z])
         elif ph == "release":
             p, jaw = np.array([target[0], target[1], self.DROP_Z]), jaw_open
-        else:   # home
-            p = None
+        elif ph == "home":
+            p, jaw = None, jaw_open
+        else:
+            p, jaw = self.pick_waypoint(ph, g, b)
         return ph, p, jaw
 
 

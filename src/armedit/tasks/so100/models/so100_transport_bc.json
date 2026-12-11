@@ -1,0 +1,35 @@
+{
+ "task": "transport",
+ "episodes": 3000,
+ "samples": 437388,
+ "demo_outcomes": {
+  "success": 2943,
+  "timeout": 57
+ },
+ "epochs": 40,
+ "hidden": 256,
+ "max_sigma": 0.4,
+ "eval_seeds": [
+  100000,
+  100200
+ ],
+ "eval": {
+  "n": 200,
+  "success": 1.0,
+  "outcomes": {
+   "success": 200
+  },
+  "mean_steps": 130.76,
+  "placement_offset_cm": {
+   "mean": [
+    0.16,
+    -0.26
+   ],
+   "sd": [
+    0.23,
+    0.24
+   ]
+  }
+ },
+ "minutes": 6.2
+}
