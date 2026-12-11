@@ -42,3 +42,5 @@ goal_tolerance: 0.15         # step 8: the goal is met at >= (1 - this) x the re
 min_safe_random: 5           # step 8: fewer safe random edits than this -> beats_random is weak (still fails if a safe random edit beat it)
 unit_min_mcc: 0.9            # step 3 for new units (design-unit): the new unit is on (s > 0.5) where the intended condition holds (MCC, val)
 unit_max_off_target: 0.01    # design-unit: at most this share of the states where the intended condition is false have s > 0.01
+existing_detector_auc: 0.95  # design-unit (reuse before adding): an existing unit of the layer whose single-unit AUC for the
+                             # intended condition reaches this already detects it: gate on it instead (or --force-reason)

@@ -184,7 +184,7 @@ def encoding_direction(A, y, kind):
 
 
 def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, seed=0, scope=None, min_r2=0.9,
-          keep_fixed=None):
+          keep_fixed=None, inputs=None):
     """Is `variable` readable from `layer` (probe vs best single neuron), and is it USED
     (removing / steering its encoding direction vs random directions)? `layer` may be "input" (the raw
     observation). `scope`: a condition; fit and test only on states where it holds.
@@ -194,8 +194,18 @@ def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, s
     fit on [variable] + keep_fixed and the shift is the variable's own coefficient. Only units that these
     variables determine almost completely (R^2 >= min_r2) are kept: those are other encodings of the same
     quantity (structural). A unit that merely correlates through the policy's behavior (e.g. it tilts
-    while it drifts) has a lower R^2 and is left out."""
+    while it drifts) has a lower R^2 and is left out.
+    A keep_fixed entry may also be an INPUTS name (`inputs`: the task's input names) or an arithmetic expression of
+    variables and inputs (`c_rot-q_rot`: + - * /, unary minus, numbers, parentheses; see armedit.expressions),
+    recorded verbatim; anything else raises ValueError before any work."""
     fn, kind = variables[variable]
+    cov_names = [v for v in (keep_fixed or []) if v != variable]
+    if cov_names:
+        from .expressions import compile_expr, quantities
+        table = quantities(variables, inputs)
+        cov_fns = [table[v] if v in table else compile_expr(v, table) for v in cov_names]
+    else:
+        cov_fns = []
     if scope:
         from .conditions import eval_condition
         train_obs = train_obs[eval_condition(scope, variable_values(train_obs, variables))]
@@ -228,8 +238,7 @@ def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, s
     best = int(np.argmax(singles))
     u, delta = encoding_direction(A_tr, y_tr, kind)
     per_unit = delta / (y_tr.std() + 1e-12) if kind != "binary" else delta     # change per +1 of the variable
-    cov_names = [v for v in (keep_fixed or []) if v != variable]
-    X = np.column_stack([y_tr] + [np.asarray(variables[v][0](train_obs), float) for v in cov_names])
+    X = np.column_stack([y_tr] + [np.asarray(f(train_obs), float) for f in cov_fns])
     Xc = np.column_stack([np.ones(len(X)), X - X.mean(0)])
     coef, *_ = np.linalg.lstsq(Xc, A_tr - A_tr.mean(0), rcond=None)       # (1 + k) x units
     resid = (A_tr - A_tr.mean(0)) - Xc @ coef

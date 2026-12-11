@@ -1148,6 +1148,36 @@ def _unit_design(ctx, pol, gdir, op, intended, split, allow_test=False):
     return nums, failed
 
 
+def existing_detectors(task, pol, obs, layer, condition, min_auc):
+    """Reuse before adding: how well each EXISTING unit of `layer` alone detects `condition` (the new unit's
+    intended fires-when) on the states: the single-unit AUC `probe` reports for a binary variable
+    (max(AUC, 1 - AUC): a unit that is off where the condition holds detects it too). Units with AUC >= min_auc are
+    listed (best first). A condition that isn't a boolean over the states, or is constant on them, is skipped
+    with the reason."""
+    from sklearn.metrics import roc_auc_score
+    from .conditions import eval_condition
+    out = {"condition": condition, "layer": layer, "states": "train", "threshold": float(min_auc)}
+    try:
+        y = eval_condition(condition, variable_values(obs, task.variables))
+    except Exception as ex:                                                  # noqa: BLE001
+        return {**out, "skipped": f"the condition can't be evaluated as a boolean over the states: "
+                                  f"{type(ex).__name__}: {ex}"}
+    if y.all() or not y.any():
+        return {**out, "skipped": f"the condition is {'always' if y.all() else 'never'} true on the train states"}
+    _, acts, _ = forward(pol, obs)
+    A = np.asarray(acts[layer], float)
+    rows = []
+    for k in range(A.shape[1]):
+        if A[:, k].std() <= 0:
+            continue
+        a = float(roc_auc_score(y, A[:, k]))
+        rows.append({"unit": f"n{k}", "auc": round(max(a, 1 - a), 4), "fires": "on" if a >= 0.5 else "off"})
+    rows.sort(key=lambda r: -r["auc"])
+    out["best"] = rows[0] if rows else None
+    out["existing"] = [r for r in rows if r["auc"] >= min_auc]
+    return out
+
+
 def design_unit(ctx, args):
     """Step 3 for a new unit (zero rollouts): does the detector switch the unit on exactly where the intended
     condition holds? Train and val states; checks on val."""
@@ -1186,6 +1216,17 @@ def design_unit(ctx, args):
         struct_err = str(ex)
     if struct_err:
         raise SystemExit(f"the add_unit spec doesn't apply: {struct_err}")
+    reuse = existing_detectors(task, pol, bank.load(ctx["run"], "train")["obs"], L, args.intended,
+                               T.get("existing_detector_auc", 0.95))
+    if reuse.get("existing"):
+        b = reuse["best"]
+        msg = f"{b['unit']} already detects {args.intended} (AUC {b['auc']:.3f}): gate on {b['unit']} (--gate {b['unit']})"
+        if not args.force_reason:
+            raise SystemExit(json.dumps({"refused": True, "reason": msg, "existing_detectors_checked": reuse,
+                                         "how": f"reuse the existing unit (e.g. sensitivity --op shift --gate {b['unit']}), "
+                                                "or re-run with --force-reason '<why a new unit>' (logged to decisions.md)"}))
+        B.decision(gdir, f"design-unit {cid}: built a new unit although {msg}: {args.force_reason}")
+        reuse["forced"] = args.force_reason
     train, _ = unit_numbers(task, pol, ops, bank.load(ctx["run"], "train")["obs"], args.intended)
     val_obs = bank.load(ctx["run"], "val")["obs"]
     val, s_val = unit_numbers(task, pol, ops, val_obs, args.intended)
@@ -1229,6 +1270,7 @@ def design_unit(ctx, args):
     res = {"unit": cid, "layer": L, "reads": below, "intended": args.intended,
            "shape": det.get("shape", "step"), "action": next(iter(own["action"])), "default_amount": own["amount"],
            "train": train, "val": val, "structure": struct, "silent_check": silent_info,
+           "existing_detectors_checked": reuse,
            "checks": checks, "passed": passed, "failed": fails,
            "why_it_is_safe_where_silent": (
                "where s = 0 the new unit's outgoing weights are multiplied by 0 and no existing weight changed, so the "
@@ -1254,7 +1296,7 @@ def design_unit(ctx, args):
             raise SystemExit(f"--save needs --member (members: {[m['name'] for m in g['members']]})")
         member(g, mn)
         card = B.load_card(gdir, cid) or {"id": cid}
-        card.update(kind="new_unit", layer=L, op=spec, intended=args.intended)
+        card.update(kind="new_unit", layer=L, op=spec, intended=args.intended, existing_detectors_checked=reuse)
         mech = card.get("mechanism") or {}
         mech[mn] = {"kind": "new_unit", "verified": passed, "meaning": args.meaning, "intended": args.intended,
                     "checks": B._plain({"passed": passed, "failed": fails, "train": train, "val": val,
@@ -1451,7 +1493,8 @@ def sensitivity(ctx, args):
         scale  multiply its push (readout weights onto the target outputs, or all outgoing weights)
         bias   shift its firing threshold (units only)
         shift  move along a direction card's direction by `amount` (in the probed variable's units),
-               optionally gated by one unit/input of that layer (--gate)
+               optionally gated by one unit/input of that layer (--gate), or by a new-unit card U.<name> of the
+               group (its add_unit op applied first at amount 0, then the shift gated by it)
         add_unit  a new-unit card (design-unit): the unit's action amount (`value` = amount; 0 = no effect)
         flip_input  an input card I.<input> (a 0/1 input; made here when missing): the first layer reads the input as
                x + amount (1 - 2x) (0 = no change, 1 = reads 1 - x); default grid 0,0.25,0.5,0.75,1"""
@@ -1498,9 +1541,34 @@ def sensitivity(ctx, args):
     else:
         layer, us = B.parse_cand(args.cand)
     outs = [task.actions.index(o) for o in args.outputs.split(",")] if args.outputs else card_targets(task, g, card)
-    gate = _unit_index(task, layer, args.gate) if args.gate is not None else None
+    gate_ops, gate_unit = [], None
+    if kind == "shift" and isinstance(args.gate, str) and args.gate.startswith("U."):
+        # a gate that is a new unit of this group (design-unit): its add_unit op (and any unit its detector reads)
+        # is applied first at amount 0 (only its detector: it gates, its own action stays off) and the shift is gated
+        # by it, as `run` resolves a U.<name> gate (resolve_unit_gates)
+        ucard = B.load_card(gdir, args.gate)
+        if not (_is_new_unit(ucard) and (ucard or {}).get("op")):
+            avail = sorted(c["id"] for c in B.cards(gdir) if _is_new_unit(c) and c.get("op"))
+            raise SystemExit(f"--gate {args.gate}: no new-unit card {args.gate} with an add_unit op in group {g['name']} "
+                             f"(design-unit --name {args.gate[2:]} ... --save); new-unit cards here: "
+                             f"{', '.join(avail) if avail else 'none'}")
+        if ucard.get("layer") != layer:
+            raise SystemExit(f"--gate {args.gate}: that new unit is in {ucard.get('layer')}, the direction in {layer}; a "
+                             f"shift is gated by a unit of its own layer")
+        gate_ops = unit_ops(gdir, task, pol, ucard["op"], amount=0.0, prereq_amount=0.0, base=ctx.get("root"))
+        gate_unit = {"card": args.gate, "layer": layer, "amount": 0.0,
+                     "note": "the unit's add_unit op is applied first at amount 0 (its detector only) and gates the shift"}
+        gate = args.gate
+    else:
+        gate = _unit_index(task, layer, args.gate) if args.gate is not None else None
     gate_norm = None
-    if gate is not None:
+    if gate_unit is not None:
+        sv = unit_s(pol, gate_ops, bank.load(ctx["run"], "train")["obs"])
+        on = sv > analysis.fire_threshold(sv)
+        gate_norm = float(sv[on].mean()) if on.any() else float("nan")
+        if not (np.isfinite(gate_norm) and gate_norm > 0):
+            raise SystemExit(f"gate {args.gate} is never on in the train states (typical activity {gate_norm}); pick another gate")
+    elif gate is not None:
         # the gate's typical activity when on: amounts are then in the variable's units while the gate is on
         train = bank.load(ctx["run"], "train")["obs"]
         ga = train[:, gate] if layer == "input" else forward(pol, train)[1][layer][:, gate]
@@ -1530,7 +1598,7 @@ def sensitivity(ctx, args):
               "amount": float(v), "gate": gate, "card": args.cand}
         if gate_norm is not None:
             op["gate_norm"] = gate_norm
-        return resolve_ops(task, [op], ctx["run"], ctx.get("root"))
+        return [dict(o) for o in gate_ops] + resolve_ops(task, [op], ctx["run"], ctx.get("root"))
 
     def usable_threshold(mn):
         if _is_direction(card) or _is_new_unit(card) or is_inp:
@@ -1593,7 +1661,8 @@ def sensitivity(ctx, args):
     unknown = [n for n in redef if n != "return" and n not in known]
     if unknown:
         raise SystemExit(f"--redefines {unknown}: not an outcome of this task; outcomes seen: {sorted(known)} (or \"return\")")
-    out = {"cand": args.cand, "op": kind, "gate": args.gate, "seeds": "select",
+    out = {"cand": args.cand, "op": kind, "gate": args.gate, **({"gate_unit": gate_unit} if gate_unit else {}),
+           "seeds": "select",
            **({"gate_norm": gate_norm, "gate_typical_activity": gate_norm,
                "amount_units": "amounts are in the variable's units while the gate is on (amount / gate_norm x gate activity)"}
               if gate_norm is not None else {}),
@@ -1930,7 +1999,7 @@ def _direction_held_out(ctx, pol, card, mech):
     task = ctx["task"]
     res = analysis.probe(pol, bank.load(ctx["run"], "train")["obs"], bank.load(ctx["run"], "test", allow_test=True)["obs"],
                          task.variables, card["direction_layer"], card["variable"], scope=card.get("scope"),
-                         min_r2=spec.get("min_r2", 0.9), keep_fixed=spec.get("keep_fixed"))
+                         min_r2=spec.get("min_r2", 0.9), keep_fixed=spec.get("keep_fixed"), inputs=list(task.inputs))
     keys = ("probe", "metric", "remove_direction_score", "remove_random_direction_score", "used_beyond_random", "null_kind")
     test = {k: res[k] for k in keys}
     failed = [] if res["used_beyond_random"] else ["used_beyond_random"]

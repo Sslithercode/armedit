@@ -2,6 +2,7 @@
 groups, check-group, trace, probe, regimes, run, gap, rulebook, final-eval. Each takes (ctx, args) and returns the result
 that `emit` saved."""
 
+import hashlib
 import json
 import shutil
 import sys
@@ -197,13 +198,27 @@ def cmd_trace(ctx, args):
 def cmd_probe(ctx, args):
     task, rd = ctx["task"], ctx["run"]
     pol = task.load_policy()
+    keep_fixed = [k.strip() for k in args.keep_fixed.split(",")] if args.keep_fixed else None
+    if keep_fixed:
+        # refuse a bad entry (unknown name, anything that isn't + - * / arithmetic) before any work
+        from ..expressions import compile_expr, quantities
+        table = quantities(task.variables, task.inputs)
+        for k in keep_fixed:
+            if k not in table:
+                try:
+                    compile_expr(k, table)
+                except ValueError as ex:
+                    sys.exit(f"--keep-fixed: {ex}")
     out = analysis.probe(pol, bank.load(rd, "train")["obs"], bank.load(rd, "val")["obs"], task.variables,
                          args.layer or pol.hidden_names[-1], args.variable, scope=args.scope, min_r2=args.min_r2,
-                         keep_fixed=args.keep_fixed.split(",") if args.keep_fixed else None)
+                         keep_fixed=keep_fixed, inputs=list(task.inputs))
     spec = out.pop("direction_spec")
     shift = out.pop("shift_vector")
     (rd / "results").mkdir(exist_ok=True)
-    tag = f"{out['layer']}-{args.variable}" + ("-scoped" if args.scope else "") + ("-partial" if args.keep_fixed else "")
+    # one file per probe setting: probes of one variable with another scope / keep-fixed / min_r2 don't overwrite it
+    settings = json.dumps([args.scope, keep_fixed, args.min_r2])
+    tag = f"{out['layer']}-{args.variable}-{hashlib.sha1(settings.encode()).hexdigest()[:8]}"
+    out["settings"] = {"scope": args.scope, "keep_fixed": keep_fixed, "min_r2": args.min_r2, "tag": tag}
     (rd / "results" / f"direction-{tag}.json").write_text(json.dumps(spec))
     (rd / "results" / f"shift-{tag}.json").write_text(json.dumps(shift))
     out["direction_spec_file"] = str(rd / "results" / f"direction-{tag}.json")
@@ -224,6 +239,8 @@ def cmd_probe(ctx, args):
         card = B.load_card(gdir, args.cand) or {"id": args.cand}
         card.update(kind="direction", direction_layer=out["layer"], layer=out["layer"], variable=args.variable,
                     scope=args.scope, direction_file=_stored_path(f, ctx.get("root")))
+        if keep_fixed:
+            card["keep_fixed"] = keep_fixed
         mech = card.get("mechanism") or {}
         mech[args.member] = {"kind": "direction", "meaning": args.meaning,
                              "verified": bool(out["used_beyond_random"]),
@@ -234,7 +251,8 @@ def cmd_probe(ctx, args):
         card.setdefault("weights", {})["mechanism"] = workflow.policy_hash(pol)
         B.write_yaml(B.card_path(gdir, args.cand), card)
         out["saved_card"] = str(B.card_path(gdir, args.cand))
-    return emit(ctx, "probe", out, f"{out['layer']}-{args.variable}")
+        out["saved"] = {"card": args.cand, "direction_file": card["direction_file"]}
+    return emit(ctx, "probe", out, tag)
 
 
 def _stored_path(f, root):
