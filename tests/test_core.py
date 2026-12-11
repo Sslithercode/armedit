@@ -1,6 +1,6 @@
 """Tests for the edit ops, interventions, card handling and cache keys.
 
-    .venv/Scripts/python.exe -m pytest .claude/skills/arm-edit-agent/scripts/tests -q
+    uv run python -m pytest tests/test_core.py -q
 
 Uses a small random MLP and the SO-100 sorting adapter (no rollouts), so it runs in seconds.
 """
@@ -15,13 +15,12 @@ import torch
 import yaml
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-ROOT = HERE.parents[4]
+ROOT = HERE.parent
 
-from armedit import behavior as B  # noqa: E402
-from armedit import edit  # noqa: E402
-from armedit.analysis import forward  # noqa: E402
-from armedit.policy import MLPPolicy  # noqa: E402
+from armedit import behavior as B
+from armedit import edit
+from armedit.analysis import forward
+from armedit.policy import MLPPolicy
 
 
 @pytest.fixture
@@ -439,11 +438,10 @@ def test_keep_tolerance_for_absolute_behaviors():
 
 _DYING = """
 import os, multiprocessing, sys
-sys.path.insert(0, r"{scripts}")
 from armedit.policy import MLPPolicy
 import torch
 NAME, DESCRIPTION, ACTIONS = "dying", "test", ["a", "b"]
-VARIABLES = {{"x": (lambda o: o[:, 0], "continuous")}}
+VARIABLES = {"x": (lambda o: o[:, 0], "continuous")}
 def load_policy():
     torch.manual_seed(0)
     return MLPPolicy([3, 4, 2], "relu", "tanh").eval()
@@ -461,7 +459,7 @@ def test_runner_raises_instead_of_hanging_when_a_worker_dies(tmp_path):
     from armedit.task import Task
     (tmp_path / "tasks").mkdir()
     f = tmp_path / "tasks" / "dying.py"
-    f.write_text(_DYING.format(scripts=str(HERE.parent)), encoding="utf-8")
+    f.write_text(_DYING, encoding="utf-8")
     r = Runner(Task(f), tmp_path, workers=2)
     try:
         with pytest.raises(BrokenProcessPool):

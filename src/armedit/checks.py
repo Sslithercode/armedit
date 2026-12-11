@@ -12,6 +12,7 @@ group rule:
     joint drop vs sum of single drops (redundancy), p < max_p
 """
 
+from importlib import resources
 from pathlib import Path
 
 import numpy as np
@@ -21,11 +22,12 @@ from .analysis import forward
 from .conditions import eval_condition, mcc, variable_values
 from .rollouts import paired_p
 
-DEFAULTS = Path(__file__).with_name("thresholds.yaml")
+DEFAULTS = Path(__file__).with_name("thresholds.yaml")   # same file as the packaged resource, for copying
+
 
 
 def thresholds(run_dir=None):
-    t = yaml.safe_load(DEFAULTS.read_text())
+    t = yaml.safe_load(resources.files("armedit").joinpath("thresholds.yaml").read_text(encoding="utf-8"))
     if run_dir is not None and (Path(run_dir) / "thresholds.yaml").exists():
         t.update(yaml.safe_load((Path(run_dir) / "thresholds.yaml").read_text()))
     return t
