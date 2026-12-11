@@ -210,6 +210,10 @@ def test_edit_check_lower_release_matches_golden(ws):
     got = run_op("edit-check", "so100/sort", ws, group="release_height", name="lower_release")
     want = json.loads((GOLDEN / "edit_check_lower_release.json").read_text())
     bad = _diff(json.loads(json.dumps(got, default=float)), want)
+    # the one deliberate difference (docs/superpowers/plans/2026-12-11-armedit-method-fixes.md, Task 1): undo_exact
+    # now reports its result as the value (the golden recorded null); it must be true here
+    assert got["checks"]["undo_exact"]["value"] is True
+    bad = [x for x in bad if x != "/checks/undo_exact/value: True != None"]
     assert not bad, bad
 
 

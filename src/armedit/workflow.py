@@ -429,6 +429,26 @@ def goal_met(change, direction, size, tol):
     return bool(np.isfinite(change) and sign * change >= (1 - tol) * size)
 
 
+def beats_random_check(edit_change, best_safe, n_safe, min_safe, n_random=None, extra_value=None, extra_weak=None):
+    """Step 8 `beats_random`: the edit's change (signed toward the request) beats every safe random edit of the same
+    shape. Fewer than `min_safe` safe random edits make the check weak, never a pass: it still fails when a safe
+    random edit beat the edit; with no safe random edit at all it stays weak-ok."""
+    n_random = n_safe if n_random is None else n_random
+    few = None if n_safe >= min_safe else (f"only {n_safe} of {n_random} random edits were safe (< min_safe_random "
+                                           f"{min_safe}): too few to compare with")
+    weak = "; ".join(x for x in (few, extra_weak) if x) or None
+    c = B.chk({"edit": edit_change, "best_safe_random": best_safe, "safe_random": n_safe, "random_edits": n_random,
+               **(extra_value or {})},
+              f"beats every safe random edit of the same shape (>= {min_safe} safe random edits to compare with)",
+              best_safe is None or edit_change > best_safe)
+    return {**c, "weak": True, "weak_reason": weak} if weak else c
+
+
+def undo_exact_check(restored):
+    """Step 8 `undo_exact`: the value is the result (undo restores the weights bit for bit)."""
+    return B.chk(bool(restored), "undo restores the weights bit for bit", restored)
+
+
 def additivity(combined, summed, direction, tol):
     """Step 7: (ok, record_combined, shortfall). Fails only when the combined edit falls short of the sum of
     singles (in the requested direction) by more than tol of |sum|, or has the opposite sign. Overshooting in
@@ -1720,7 +1740,9 @@ def group_rulebook(ctx, args):
                          "safe_range": (c.get("sensitivity") or {}).get("safe_range"),
                          "usable": cid in v["usable_for_edits"], "held_out": c.get("held_out", {}).get(mn),
                          **({"verdict": "failure_mode"} if cid in failure else {})})
-        book["members"][mn] = {"explained_share_verified": v["explained_share_verified"], "candidates": rows}
+        # reach: the best safe dose-curve point overall and in each direction (request-check reads it)
+        book["members"][mn] = {"explained_share_verified": v["explained_share_verified"], "candidates": rows,
+                               "reach": B._plain(v["reach"])}
     B.write_yaml(gdir / "rulebook.yaml", book)
     passed = all(c["ok"] for c in checks.values())
     fails = [k for k, c in checks.items() if not c["ok"]]
@@ -1746,8 +1768,10 @@ def group_rulebook(ctx, args):
 
 def _reach(cs, mn):
     """The largest |change| of member `mn` at a SAFE point of any card's dose curve (every kind of edit
-    measured on the card: the current curve and the compact curves kept in other_curves)."""
-    best = None
+    measured on the card: the current curve and the compact curves kept in other_curves), with the best safe point
+    in each direction: `increase` (largest positive change) and `decrease` (largest negative change), None where
+    no safe point moves it that way. None when no safe point moves it at all."""
+    best, by_dir = None, {"increase": None, "decrease": None}
     for c in cs.values():
         sens = c.get("sensitivity") or {}
         curves = [(sens.get("op", "scale"), sens.get("gate"), sens.get("curve") or [], sens.get("redefines"))]
@@ -1758,10 +1782,74 @@ def _reach(cs, mn):
                 v = (x.get("member_change") or {}).get(mn)
                 if not x.get("safe") or v is None or not np.isfinite(v):
                     continue
+                point = {"card": c["id"], "op": op, "gate": gate, "dose": x.get("value"), "change": v,
+                         **({"safe_with_redefines": redef} if redef else {})}
                 if best is None or abs(v) > best["change_abs"]:
-                    best = {"card": c["id"], "op": op, "gate": gate, "dose": x.get("value"), "change": v,
-                            "change_abs": abs(v), **({"safe_with_redefines": redef} if redef else {})}
-    return best
+                    best = {**point, "change_abs": abs(v)}
+                d = "increase" if v > 0 else "decrease" if v < 0 else None
+                if d and (by_dir[d] is None or abs(v) > abs(by_dir[d]["change"])):
+                    by_dir[d] = point
+    return None if best is None else {**best, **by_dir}
+
+
+def reach_in_direction(reach, direction):
+    """The rulebook's safe reach of a member in `direction` (a signed change, or None). A reach recorded before the
+    per-direction fields (older rulebooks) holds only the overall best `change`: it counts for its own sign only."""
+    if not reach:
+        return None
+    if "increase" in reach or "decrease" in reach:
+        p = reach.get(direction)
+        return None if not p else p.get("change")
+    v = reach.get("change")
+    if v is None:
+        return None
+    return v if (v > 0) == (direction == "increase") and v != 0 else None
+
+
+def rulebook_reach(gdir):
+    """{member: reach} from rulebook.yaml (members.<m>.reach); a rulebook written before that field falls back to
+    the A_rulebook checkpoint's `reach:<m>` values in status.yaml."""
+    book = B.read_yaml(gdir / "rulebook.yaml", {}) or {}
+    out = {m: v["reach"] for m, v in (book.get("members") or {}).items() if isinstance(v, dict) and "reach" in v}
+    st = (B.status(gdir).get("checkpoints") or {}).get("A_rulebook") or {}
+    for k, c in (st.get("checks") or {}).items():
+        if k.startswith("reach:") and k[len("reach:"):] not in out and isinstance(c, dict):
+            v = c.get("value")
+            out[k[len("reach:"):]] = v if isinstance(v, dict) and "change" in v else None
+    return out
+
+
+def reach_request_check(reach, direction, size, tol, gap):
+    """request-check `reach:<member>`: the rulebook reaches >= (1 - tol) x size safely in the requested direction,
+    or the member is a recorded gap."""
+    other = "decrease" if direction == "increase" else "increase"
+    want, opp = reach_in_direction(reach, direction), reach_in_direction(reach, other)
+    need_size = round((1 - tol) * size, 6)
+    ok = want is not None and abs(want) >= need_size
+    value = {"direction": direction, "requested_size": size, "tolerance": tol,
+             f"reachable_{direction}": want, f"reachable_{other}": opp,
+             "source": ("rulebook per-direction reach" if reach and ("increase" in reach or "decrease" in reach)
+                        else "rulebook overall best change (older rulebook: its sign only)" if reach
+                        else "no safe dose-curve point")}
+    if gap:
+        value["passes_as_recorded_gap"] = not ok
+    need = (f"a safe dose-curve point moves it {direction} by >= (1 - {tol}) x {size} = {need_size}, or a recorded gap")
+    if not ok and not gap:
+        need += (f"; reachable safely: {direction} {want if want is not None else 'none'}, "
+                 f"{other} {opp if opp is not None else 'none'}")
+    return B.chk(value, need, ok or gap)
+
+
+def goal_check(pred, direction, size, tol, largest=None):
+    """plan-check `goal:<member>`: the prediction is in the requested direction and >= (1 - tol) x size."""
+    need_size = round((1 - tol) * size, 6)
+    ok = pred is not None and goal_met(float(pred), direction, size, tol)
+    need = f"predicted {direction} by >= (1 - {tol}) x {size} = {need_size}"
+    if not ok:
+        need += (f"; the plan can't reach the goal: re-plan from the dose curves, or tell the user the largest safe "
+                 f"change ({largest if largest is not None else pred})")
+    return B.chk({"prediction": pred, "direction": direction, "requested_size": size, "tolerance": tol,
+                  **({"largest_safe_change": largest} if largest is not None else {})}, need, ok)
 
 
 def group_final_eval(ctx, args):
@@ -1915,6 +2003,15 @@ def request_check(ctx, args):
         checks[f"keep:{k}"] = B.chk(k, "a member or neighbor", k in nm or k == "return")
     if not req.get("change"):
         checks["change"] = B.chk(None, "at least one change", False)
+    # the rulebook can move each requested member that far safely in the requested direction (the same tolerance
+    # edit-check uses for the goal), or the member is a recorded gap
+    reach = rulebook_reach(gdir)
+    gap_names = {x.get("unit") for x in B.read_yaml(gdir / "gaps.yaml", []) or [] if isinstance(x, dict)}
+    for c in req.get("change", []):
+        mn = c.get("member")
+        if mn in mem_names and c.get("direction") in ("increase", "decrease"):
+            checks[f"reach:{mn}"] = reach_request_check(reach.get(mn), c["direction"], float(c.get("size", 0.2)),
+                                                        T["goal_tolerance"], mn in gap_names)
     base = r.stats(seeds(ctx, "val_rollouts"))
     known = known_outcomes(ctx["task"], g, gdir, base)
     raw = req.get("redefines")
@@ -1932,6 +2029,12 @@ def request_check(ctx, args):
     nxt = (f"write edits/{args.name}/plan.yaml (ops, cards, prediction) from the cards' dose curves, then plan-check"
            if passed else "a behavior the group lacks: extend group.yaml (back to step 1; cached results are reused) "
                           "or define a new group")
+    short = [f for f in fails if f.startswith("reach:")]
+    if short:
+        why = "; ".join(f"{f[len('reach:'):]}: {checks[f]['need'].split('; ', 1)[-1]}" for f in short)
+        nxt = (f"no card reaches the request safely in the requested direction ({why}): widen a dose curve or find "
+               f"another card (back to step 5 / checkpoint A), or tell the user the largest safe change"
+               + ("; " + nxt if len(short) < len(fails) else ""))
     B.record(gdir, "6_request", passed, checks, nxt, {"edit": args.name})
     return {"passed": passed, "failed": fails, "baseline": {n: base.get(f"beh_{n}") for n in nm}, "next": nxt}
 
@@ -2072,6 +2175,14 @@ def plan_check(ctx, args):
             if record_comb:
                 pred[f"{mn}__from_combined_run"] = comb[mn]
                 corrected[mn] = comb[mn]
+    # the prediction (the corrected one where the combined run was recorded) reaches the goal: the same direction
+    # and tolerance edit-check uses
+    reach = rulebook_reach(gdir)
+    for c in req.get("change", []):
+        mn = c["member"]
+        p = corrected[mn] if mn in corrected else (plan.get("prediction") or {}).get(mn)
+        checks[f"goal:{mn}"] = goal_check(p, c.get("direction"), float(c.get("size", 0.2)), T["goal_tolerance"],
+                                          reach_in_direction(reach.get(mn), c.get("direction")))
     # the plan-check record: the prediction as written, and the corrected one (the combined run) where the singles
     # didn't add up; edit-check compares with the corrected prediction while plan.yaml is unchanged
     pc = {"plan_sha1": _plan_sha1(d), "prediction": plan.get("prediction") or {}, "corrected": corrected,
@@ -2091,6 +2202,11 @@ def plan_check(ctx, args):
     nxt = (f"edit-check --group {g['name']} --name {args.name}" if passed else
            "outside a safe range or not additive: re-plan from the dose curves, or go back to sensitivity; "
            "if nothing reaches the goal safely, tell the user the largest safe change")
+    if not passed and any(f.startswith("goal:") for f in fails):
+        nxt = ("the plan can't reach the goal: re-plan from the dose curves, or tell the user the largest safe change ("
+               + ", ".join(f"{f[len('goal:'):]}: {checks[f]['value'].get('largest_safe_change', checks[f]['value']['prediction'])}"
+                           for f in fails if f.startswith("goal:")) + ")"
+               + ("; also " + nxt if any(not f.startswith("goal:") and f != "user_approved" for f in fails) else ""))
     B.record(gdir, "7_plan", passed, checks, nxt, {"edit": args.name})
     return {"passed": passed, "failed": fails, "checks": checks, "next": nxt,
             **({"corrected_prediction": corrected} if corrected else {}), "plan_check_record": str(d / "plan_check.yaml")}
@@ -2243,15 +2359,10 @@ def edit_check(ctx, args):
     rchg = [(psign * B.effects(base, x, nm)[pm], B.safe(x, base, T, redefines=redef)) for x in rs]
     best_safe = max([c for c, ok in rchg if ok], default=None)
     n_safe = int(sum(ok for _, ok in rchg))
-    min_safe = int(T.get("min_safe_random", 5))
-    few_safe = None if n_safe >= min_safe else (f"only {n_safe} of {len(rchg)} random edits were safe (< min_safe_random "
-                                                 f"{min_safe}): too few to compare with")
-    checks["beats_random"] = B.chk_weak(
-        {"edit": psign * e[pm], "best_safe_random": best_safe, "safe_random": n_safe, "random_edits": len(rchg),
-         **({"flip_input_baseline": [_input_name(task, i) for i in flip_pool]} if flipped else {})},
-        f"beats every safe random edit of the same shape (>= {min_safe} safe random edits to compare with)",
-        best_safe is not None and psign * e[pm] > best_safe,
-        "; ".join(x for x in (few_safe, flip_weak) if x) or None)
+    checks["beats_random"] = beats_random_check(
+        psign * e[pm], best_safe, n_safe, int(T.get("min_safe_random", 5)), n_random=len(rchg),
+        extra_value={"flip_input_baseline": [_input_name(task, i) for i in flip_pool]} if flipped else None,
+        extra_weak=flip_weak)
     # cards still hold on the val states
     edited, log = edit.apply(pol, ops)
     val = bank.load(ctx["run"], "val")["obs"]
@@ -2297,7 +2408,7 @@ def edit_check(ctx, args):
                                       "new units in the plan still detect their intended condition",
                                       all(x["ok"] for x in rows),
                                       None if rows else "nothing to check: no verified card with a fires_when condition")
-    checks["undo_exact"] = B.chk(None, "undo restores the weights bit for bit", edit.identical(edit.undo(edited, log), pol))
+    checks["undo_exact"] = undo_exact_check(edit.identical(edit.undo(edited, log), pol))
     passed = all(c["ok"] for c in checks.values())
     fails = [k for k, c in checks.items() if not c["ok"]]
     weak = B.weak_checks(checks)

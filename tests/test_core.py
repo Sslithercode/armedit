@@ -786,7 +786,13 @@ def test_request_check_refuses_redefines_in_keep_or_unknown(tmp_path, monkeypatc
             return dict(_BASE)
     g = B.load_group(gdir)
     monkeypatch.setattr(W, "open_group", lambda ctx, name, need=None, force=None: (gdir, g, _R()))
-    ctx = {"task": SimpleNamespace(seeds={"val_rollouts": range(3)}, mod=SimpleNamespace()), "run": tmp_path, "T": _TS}
+    # request-check also checks the rulebook's reach in the requested direction (plan 2026-12-11 method fixes):
+    # a rulebook that reaches the request, so only the redefines checks are tested here
+    B.write_yaml(gdir / "rulebook.yaml", {"group": "g", "members": {"px": {"candidates": [], "reach": {
+        "card": "L1.n5", "change": 0.02, "change_abs": 0.02, "increase": {"card": "L1.n5", "change": 0.02},
+        "decrease": None}}}})
+    ctx = {"task": SimpleNamespace(seeds={"val_rollouts": range(3)}, mod=SimpleNamespace()), "run": tmp_path,
+           "T": {**_TS, "goal_tolerance": 0.15}}
     args = SimpleNamespace(group="g", name="e", force_reason=None)
     req = {"request": "x", "change": [{"member": "px", "direction": "increase", "size": 0.01}]}
     (gdir / "edits" / "e").mkdir(parents=True)
