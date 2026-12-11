@@ -63,6 +63,12 @@ def _load(root: Path) -> Workspace:
     return Workspace(root, toml_loads((root / CONFIG_NAME).read_text(encoding="utf8")))
 
 
+def _copy_if_missing(src: str, dst: str) -> None:
+    # Never overwrite: a re-run of `armedit init` must not clobber user-edited cards, rulebooks or weights.
+    if not os.path.exists(dst):
+        shutil.copy2(src, dst)
+
+
 def init_workspace(root: Path, robot: str = "so100", examples: bool = True) -> Workspace:
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -74,7 +80,8 @@ def init_workspace(root: Path, robot: str = "so100", examples: bool = True) -> W
     if examples:
         with as_file(files("armedit").joinpath("examples", "runs")) as src:
             if Path(src).is_dir():
-                shutil.copytree(src, root / "runs", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+                shutil.copytree(src, root / "runs", dirs_exist_ok=True, copy_function=_copy_if_missing,
+                                ignore=shutil.ignore_patterns("__pycache__"))
     return _load(root)
 
 

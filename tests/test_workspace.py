@@ -46,6 +46,20 @@ def test_init_copies_examples(tmp_path):
     assert not any((tmp_path / "ws2" / "runs").iterdir())
 
 
+def test_reinit_never_overwrites_user_files(tmp_path):
+    from armedit.workspace import init_workspace
+
+    ws = tmp_path / "ws"
+    init_workspace(ws)
+    card = ws / "runs" / "so100" / "sort" / "groups" / "release_height" / "edits" / "lower_release" / "edit_card.yaml"
+    stack_card = ws / "runs" / "so100" / "stack" / "groups" / "placement" / "edits" / "left_1cm" / "edit_card.yaml"
+    card.write_text("USER EDIT\n", encoding="utf8")
+    stack_card.unlink()
+    init_workspace(ws)
+    assert card.read_text(encoding="utf8") == "USER EDIT\n"
+    assert stack_card.exists()  # missing examples are still restored
+
+
 def test_examples_small_and_no_absolute_paths():
     total = sum(f.stat().st_size for f in EXAMPLES.rglob("*") if f.is_file())
     assert 0 < total < 5_000_000
