@@ -38,26 +38,51 @@ DEFAULT_SEEDS = {
 
 
 class Task:
-    def __init__(self, path):
-        self.path = Path(path).resolve()
-        spec = importlib.util.spec_from_file_location(f"task_{self.path.stem}", self.path)
+    """What the tools run against. `source` is a TaskSpec, a registry name ("so100/sort") or the path of a
+    task adapter file. `ref` is the string a worker process rebuilds the task from (registry name or
+    absolute adapter path); `workspace` (a Path or None) is where non-built-in names are looked up."""
+
+    def __init__(self, source, workspace=None):
+        self.workspace = Path(workspace).resolve() if workspace is not None else None
+        self.path, self.mod, self.spec = None, None, None
+        if _is_adapter_path(source):
+            self._load_adapter(Path(source).resolve())
+            self.ref = str(self.path)
+        else:
+            if isinstance(source, str):
+                from .registry import get_task
+                source = get_task(source, self.workspace)
+            self._load_spec(source)
+            self.ref = source.key
+
+    def _load_adapter(self, path):
+        self.path = path
+        spec = importlib.util.spec_from_file_location(f"task_{path.stem}", path)
         mod = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = mod
         spec.loader.exec_module(mod)
         self.mod = mod
         for req in ("NAME", "DESCRIPTION", "make_env", "load_policy", "ACTIONS", "VARIABLES"):
             if not hasattr(mod, req):
-                raise ValueError(f"task adapter {self.path} is missing {req}")
+                raise ValueError(f"task adapter {path} is missing {req}")
         self.name, self.description = mod.NAME, mod.DESCRIPTION
         self.actions, self.variables = list(mod.ACTIONS), dict(mod.VARIABLES)
         self.metrics = dict(getattr(mod, "METRICS", {}))
         self.success_return = getattr(mod, "SUCCESS_RETURN", None)
         self.inputs = list(getattr(mod, "INPUTS", []))
-        self.seeds = {**DEFAULT_SEEDS, **{k: range(*v) if isinstance(v, tuple) else v
-                                          for k, v in getattr(mod, "SEEDS", {}).items()}}
+        self.seeds = _seeds(getattr(mod, "SEEDS", {}))
+
+    def _load_spec(self, spec):
+        self.spec = spec
+        self.name, self.description = spec.key, spec.description      # run dir: runs/<robot>/<task>
+        self.actions, self.variables = list(spec.actions), dict(spec.variables)
+        self.metrics = dict(spec.metrics)
+        self.success_return = spec.success_return
+        self.inputs = list(spec.inputs)
+        self.seeds = _seeds(spec.seeds)
 
     def make_env(self):
-        return self.mod.make_env()
+        return self.spec.make_env() if self.spec else self.mod.make_env()
 
     def load_policy(self):
         # Accepted edits stack: `ae.py edit-accept` saves the current weights version and points
@@ -66,12 +91,23 @@ class Task:
         if override and Path(override).exists():
             from .policy import load_torch
             return load_torch(override)
-        return self.mod.load_policy()
+        return self.spec.load_default_policy() if self.spec else self.mod.load_policy()
 
     def outcome(self, last_reward, terminated, truncated, info):
-        if hasattr(self.mod, "outcome"):
-            return self.mod.outcome(last_reward, terminated, truncated, info)
+        fn = self.spec.outcome if self.spec else getattr(self.mod, "outcome", None)
+        if fn is not None:
+            return fn(last_reward, terminated, truncated, info)
         return "timeout" if truncated else "terminated"
+
+
+def _is_adapter_path(source):
+    if isinstance(source, Path):
+        return True
+    return isinstance(source, str) and (source.endswith(".py") or Path(source).is_file())
+
+
+def _seeds(over):
+    return {**DEFAULT_SEEDS, **{k: range(*v) if isinstance(v, tuple) else v for k, v in dict(over).items()}}
 
 
 def run_dir(task, override=None):

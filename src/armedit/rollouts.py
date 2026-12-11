@@ -66,10 +66,10 @@ def run_episode(task, policy, seed, spec=None, record=False, behaviors=None):
 _W = {}
 
 
-def _init(task_path):
+def _init(task_ref, workspace=None):
     import torch
     torch.set_num_threads(1)
-    _W["task"] = Task(task_path)
+    _W["task"] = Task(task_ref, workspace)
     _W["base"] = _W["task"].load_policy()
     _W["edits"] = {}
 
@@ -93,29 +93,70 @@ def _job(args):
 _EPISODE_CODE = ("rollouts.py", "behavior.py", "task.py", "interventions.py", "policy.py", "edit.py", "conditions.py")
 
 
+def _armedit_task_files(task):
+    """Source files inside armedit that decide a task's episodes: the modules defining its callables (env,
+    expert, outcome, variables, metrics, policy loader), the environment base (armedit.envs), the robot's
+    shared task parts and its robot package."""
+    import inspect
+    from pathlib import Path
+    pkg = Path(__file__).resolve().parent
+    fns = [task.make_env, task.outcome, *(f for f, _ in task.variables.values()), *task.metrics.values()]
+    if task.spec is not None:
+        fns += [task.spec.make_env, task.spec.make_expert, task.spec.outcome, task.spec.policy_loader]
+    elif task.mod is not None:
+        fns += [getattr(task.mod, "make_env", None), getattr(task.mod, "load_policy", None), getattr(task.mod, "outcome", None)]
+    files = set((pkg / "envs").glob("*.py"))
+    for fn in fns:
+        mod = inspect.getmodule(fn) if fn is not None else None
+        f = getattr(mod, "__file__", None)
+        if not f or not mod.__name__.startswith("armedit."):
+            continue
+        files.add(Path(f).resolve())
+        parts = mod.__name__.split(".")
+        if len(parts) >= 3 and parts[1] == "tasks":        # armedit.tasks.<robot>.*: shared parts + base spec code
+            files |= set((pkg / "tasks" / parts[2]).glob("*.py"))
+            files.add(pkg / "tasks" / "base.py")
+    if task.spec is not None:
+        files |= set((pkg / "robots" / task.spec.robot).glob("*.py"))
+    return files
+
+
 def code_hash(task):
-    """Hash of the code that decides an episode's result: the task adapter, every project module it imports
-    (e.g. the environment), and the skill modules that run episodes and compute metrics. Part of the cache
-    key, so editing a metric or the environment never serves stale results."""
+    """Hash of the code and library versions that decide an episode's result: the task (its adapter file, or
+    the source of the modules its TaskSpec is built from), every project module an adapter imports, armedit's
+    environment code, the skill modules that run episodes and compute metrics, and the armedit, mujoco, torch
+    and numpy versions. Part of the cache key, so editing a metric or the environment, or upgrading the
+    simulator, never serves stale results."""
     import hashlib
     import sys
     from pathlib import Path
-    h = hashlib.sha1(task.path.read_bytes())
-    project = task.path.parents[1]
+    import mujoco
+    import torch
+    import armedit
+    h = hashlib.sha1()
+    for k, v in (("armedit", armedit.__version__), ("mujoco", mujoco.__version__), ("torch", torch.__version__),
+                 ("numpy", np.__version__)):
+        h.update(f"{k}=={v};".encode())
     here = Path(__file__).resolve().parent
-    files = {here / f for f in _EPISODE_CODE}
-    for m in list(sys.modules.values()):
-        f = getattr(m, "__file__", None)
-        if not f:
-            continue
-        p = Path(f).resolve()
-        if project in p.parents and not ({".venv", "site-packages", "armedit", ".claude"} & set(p.parts)) and p != task.path:
-            files.add(p)
+    files = {here / f for f in _EPISODE_CODE} | _armedit_task_files(task)
+    if task.path is not None:
+        h.update(task.path.read_bytes())
+        project = task.path.parents[1]
+        for m in list(sys.modules.values()):
+            f = getattr(m, "__file__", None)
+            if not f:
+                continue
+            p = Path(f).resolve()
+            if project in p.parents and not ({".venv", "site-packages", "armedit", ".claude"} & set(p.parts)) and p != task.path:
+                files.add(p)
+    else:
+        h.update(task.name.encode())
     for p in sorted(files):
         if p.exists():
             h.update(str(p.name).encode())
             h.update(p.read_bytes())
     return h.hexdigest()[:12]
+
 
 class Runner:
     def __init__(self, task, run_dir, workers=None, behaviors=None):
@@ -136,7 +177,7 @@ class Runner:
         if self._pool is None:
             from concurrent.futures import ProcessPoolExecutor
             self._pool = ProcessPoolExecutor(self.workers, mp_context=mp.get_context("spawn"), initializer=_init,
-                                             initargs=(str(self.task.path),))
+                                             initargs=(self.task.ref, self.task.workspace))
             atexit.register(self.close)
         return self._pool
 

@@ -1,0 +1,70 @@
+"""Registry: robots and tasks by name. Built-ins come from the `armedit.robots` / `armedit.tasks` entry-point
+groups; a workspace adds `<workspace>/tasks/*.py` (a module-level `TASK: TaskSpec`, or a classic adapter file)."""
+from __future__ import annotations
+
+import importlib.util
+import warnings
+from importlib.metadata import entry_points
+from pathlib import Path
+
+from armedit.tasks.base import TaskSpec
+
+
+def robots() -> dict:
+    return {ep.name: ep.load() for ep in entry_points(group="armedit.robots")}
+
+
+def get_robot(name: str):
+    reg = robots()
+    if name not in reg:
+        raise KeyError(f"unknown robot {name!r}; registered: {', '.join(sorted(reg))}")
+    return reg[name]
+
+
+def _builtin_tasks() -> dict[str, TaskSpec]:
+    return {ep.name: ep.load() for ep in entry_points(group="armedit.tasks")}
+
+
+def _from_adapter(mod, path: Path) -> TaskSpec | None:
+    """A classic adapter file as a TaskSpec under robot `custom` (None if its NAME has a '/')."""
+    from armedit.task import _seeds
+    name = mod.NAME
+    if "/" in name:
+        return None
+    return TaskSpec(robot="custom", name=name, description=mod.DESCRIPTION, make_env=mod.make_env, make_expert=None,
+                    inputs=tuple(getattr(mod, "INPUTS", ())), actions=tuple(mod.ACTIONS), variables=dict(mod.VARIABLES),
+                    metrics=dict(getattr(mod, "METRICS", {})), outcome=getattr(mod, "outcome", None),
+                    success_return=getattr(mod, "SUCCESS_RETURN", None), seeds=_seeds(getattr(mod, "SEEDS", {})),
+                    default_model="", policy_loader=mod.load_policy)
+
+
+def _workspace_tasks(workspace: Path) -> list[tuple[Path, TaskSpec]]:
+    out = []
+    for f in sorted((Path(workspace) / "tasks").glob("*.py")):
+        spec = importlib.util.spec_from_file_location(f"armedit_ws_task_{f.stem}", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        t = getattr(mod, "TASK", None)
+        if not isinstance(t, TaskSpec) and hasattr(mod, "NAME") and hasattr(mod, "make_env"):
+            t = _from_adapter(mod, f)
+        if isinstance(t, TaskSpec):
+            out.append((f, t))
+    return out
+
+
+def tasks(workspace: Path | None = None) -> dict[str, TaskSpec]:
+    reg = _builtin_tasks()
+    if workspace is not None:
+        for f, t in _workspace_tasks(workspace):
+            if t.key in reg:
+                warnings.warn(f"{f}: task {t.key!r} is already registered; ignoring this file", stacklevel=2)
+            else:
+                reg[t.key] = t
+    return reg
+
+
+def get_task(name: str, workspace: Path | None = None) -> TaskSpec:
+    reg = tasks(workspace)
+    if name not in reg:
+        raise KeyError(f"unknown task {name!r}; registered: {', '.join(sorted(reg))}")
+    return reg[name]

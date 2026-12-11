@@ -29,6 +29,14 @@ all = ["armedit[dashboard,hardware,hub,mcp]"]
 [project.scripts]
 armedit = "armedit.cli.main:main"
 
+[project.entry-points."armedit.robots"]
+so100 = "armedit.robots.so100:PROFILE"
+
+[project.entry-points."armedit.tasks"]
+"so100/sort" = "armedit.tasks.so100.sort:SORT"
+"so100/stack" = "armedit.tasks.so100.stack:STACK"
+"so100/transport" = "armedit.tasks.so100.transport:TRANSPORT"
+
 [tool.uv.sources]
 lerobot = { git = "https://github.com/huggingface/lerobot", rev = "6a0137d2ef9c015466a0330c4df25464b7576a36" }
 
@@ -42,3 +50,4 @@ include = ["src/armedit/**/*.yaml", "src/armedit/**/*.xml", "src/armedit/**/*.st
 [tool.pytest.ini_options]
 testpaths = ["tests", "dashboard/tests", "physical/tests"]
 pythonpath = ["."]
+addopts = "--import-mode=importlib"

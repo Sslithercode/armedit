@@ -11,7 +11,7 @@ import gymnasium as gym
 from armedit.envs.base import Expert
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)   # eq=False: identity hash, so a spec (dict fields) can be a dict key / set member
 class TaskSpec:
     robot: str
     name: str
@@ -27,13 +27,30 @@ class TaskSpec:
     seeds: dict[str, range]
     default_model: str                 # resource name under armedit/tasks/<robot>/models/
     hardware: dict | None = None
+    policy_loader: Callable | None = None   # classic adapter files: how to load their policy
 
     @property
     def key(self) -> str:
         return f"{self.robot}/{self.name}"
 
     def load_default_policy(self):
+        if self.policy_loader is not None:
+            return self.policy_loader()
         from armedit.policy import load_torch
         res = files(f"armedit.tasks.{self.robot}").joinpath("models", self.default_model)
         with as_file(res) as path:
             return load_torch(path)
+
+    def as_adapter_namespace(self) -> dict:
+        """The module-level names a classic task adapter file defines (NAME is the registry key; the
+        legacy shims in tasks/ override it with their old run-directory name)."""
+        model = files(f"armedit.tasks.{self.robot}").joinpath("models", self.default_model)
+        with as_file(model) as path:
+            model_path = path
+        ns = dict(NAME=self.key, DESCRIPTION=self.description, make_env=self.make_env,
+                  load_policy=self.load_default_policy, ACTIONS=list(self.actions), INPUTS=list(self.inputs),
+                  VARIABLES=dict(self.variables), METRICS=dict(self.metrics), SUCCESS_RETURN=self.success_return,
+                  SEEDS=dict(self.seeds), MODEL=model_path)
+        if self.outcome is not None:
+            ns["outcome"] = self.outcome
+        return ns

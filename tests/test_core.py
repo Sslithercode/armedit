@@ -93,6 +93,25 @@ def test_keep_best_never_replaces_a_better_rule():
     assert took and kept["fires_when"] == "b"
 
 
+_CLASSIC_ADAPTER = """
+import sys
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "arm"))
+sys.path.insert(0, str(ROOT / ".claude" / "skills" / "arm-edit-agent" / "scripts"))
+from so100_sort import ACTIONS as _ACTIONS, OBS_NAMES, So100SortEnv
+from armedit.policy import load_torch
+NAME = "so100_sort"
+DESCRIPTION = "d"
+ACTIONS = list(_ACTIONS)
+VARIABLES = {}
+def make_env():
+    return So100SortEnv()
+def load_policy():
+    return load_torch(ROOT / "models" / "so100_sort_bc.pt")
+"""
+
+
 def test_cache_key_changes_with_adapter_and_env_code(tmp_path):
     """The SO-100 adapter and its environment module, copied into a scratch project: editing either one
     changes the cache key."""
@@ -103,8 +122,8 @@ def test_cache_key_changes_with_adapter_and_env_code(tmp_path):
     dst = tmp_path / "tasks" / "so100_sort.py"
     env = tmp_path / "arm" / "so100_sort.py"
     shutil.copy(ROOT / "arm" / "so100_sort.py", env)
-    text = (ROOT / "tasks" / "so100_sort.py").read_text(encoding="utf-8")
-    text = text.replace('str(ROOT / ".claude"', f'str(Path(r"{ROOT}") / ".claude"')
+    # a classic adapter that imports a project module; the real tasks/ adapters are now shims over the registry
+    text = _CLASSIC_ADAPTER.replace('str(ROOT / ".claude"', f'str(Path(r"{ROOT}") / ".claude"')
     dst.write_text(text, encoding="utf-8")
     saved = sys.modules.pop("so100_sort", None)      # import the scratch copy of the environment
     try:
