@@ -15,6 +15,7 @@ import pytest
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 REPO = Path(__file__).resolve().parents[1]
+CLASSIC = REPO / "tests" / "fixtures" / "classic_so100_sort.py"      # a classic adapter file (NAME "so100_sort")
 
 
 def _golden(seed=0):
@@ -55,7 +56,7 @@ def test_workspace_classic_adapter_registers_as_custom(tmp_path):
     from armedit.task import Task
 
     (tmp_path / "tasks").mkdir()
-    src = (REPO / "tasks" / "so100_sort.py").read_text().replace('NAME = "so100_sort"', 'NAME = "classic"')
+    src = CLASSIC.read_text().replace('NAME = "so100_sort"', 'NAME = "classic"')
     (tmp_path / "tasks" / "classic.py").write_text(src)
     reg = tasks(tmp_path)
     assert "custom/classic" in reg
@@ -119,12 +120,12 @@ def test_run_dir_uses_robot_task(tmp_path):
         os.chdir(cwd)
 
 
-def test_shim_adapter_matches_registry():
+def test_classic_adapter_matches_registry():
     from armedit.rollouts import run_episode
     from armedit.task import Task
 
-    t = Task(REPO / "tasks" / "so100_sort.py")
-    assert t.name == "so100_sort" and t.ref == str((REPO / "tasks" / "so100_sort.py").resolve())
+    t = Task(CLASSIC)
+    assert t.name == "so100_sort" and t.ref == str(CLASSIC.resolve())
     assert t.seeds["val_rollouts"] == range(100, 160)
     out = run_episode(t, t.load_policy(), 0)
     assert (out["outcome"], out["return"]) == _golden(0)
@@ -142,7 +143,7 @@ def test_cache_key_includes_versions(monkeypatch):
     monkeypatch.setattr(torch, "__version__", "0.0.0-test")
     assert code_hash(t) != a
     monkeypatch.undo()
-    shim = Task(REPO / "tasks" / "so100_sort.py")
+    shim = Task(CLASSIC)
     b = code_hash(shim)
     monkeypatch.setattr(np, "__version__", "0.0.0-test")
     assert code_hash(shim) != b
@@ -164,7 +165,7 @@ def test_old_cache_not_reused(tmp_path):
     from armedit.rollouts import Runner
     from armedit.task import Task, policy_hash
 
-    t = Task(REPO / "tasks" / "so100_sort.py")
+    t = Task(CLASSIC)
     pol = t.load_policy()
     old_key = f"{policy_hash(pol)}|{_old_code_hash(t)}|{key(None)}|{key(None)}|0"
     db = sqlite3.connect(str(tmp_path / "cache.sqlite"))
@@ -185,7 +186,7 @@ def test_pool_workers_rebuild_from_ref(source, tmp_path):
     from armedit.rollouts import Runner
     from armedit.task import Task
 
-    t = Task("so100/sort" if source != "adapter" else REPO / "tasks" / "so100_sort.py")
+    t = Task("so100/sort" if source != "adapter" else CLASSIC)
     r = Runner(t, tmp_path, workers=2)
     try:
         res = r.episodes([0, 1])
@@ -194,20 +195,6 @@ def test_pool_workers_rebuild_from_ref(source, tmp_path):
         assert r._pool is not None
     finally:
         r.close()
-
-
-@pytest.mark.parametrize("n", ["sort", "stack", "transport"])
-def test_shim_literals_match_package(n):
-    import ast
-
-    from armedit.registry import get_task
-
-    src = (REPO / "tasks" / f"so100_{n}.py").read_text(encoding="utf-8")
-    lit = {}
-    for node in ast.parse(src).body:
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "DESCRIPTION":
-            lit["DESCRIPTION"] = ast.literal_eval(node.value)
-    assert lit["DESCRIPTION"] == get_task(f"so100/{n}").description
 
 
 def test_workspace_task_with_dataclass(tmp_path):

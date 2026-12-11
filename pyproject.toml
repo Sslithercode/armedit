@@ -50,6 +50,5 @@ packages = ["src/armedit"]
 include = ["src/armedit/**/*.yaml", "src/armedit/**/*.xml", "src/armedit/**/*.stl", "src/armedit/**/*.png", "src/armedit/**/LICENSE", "src/armedit/**/*.pt", "src/armedit/**/*.json", "src/armedit/**/*.md", "src/armedit/py.typed"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "dashboard/tests", "physical/tests"]
-pythonpath = ["."]
+testpaths = ["tests"]
 addopts = "--import-mode=importlib"

@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-AE = ROOT / ".claude" / "skills" / "arm-edit-agent" / "scripts" / "ae.py"
+AE = ROOT / "skill" / "arm-edit-agent" / "scripts" / "ae.py"
+CLASSIC = ROOT / "tests" / "fixtures" / "classic_so100_sort.py"      # a classic adapter file (NAME "so100_sort")
 
 
 @pytest.fixture(autouse=True)
@@ -67,13 +68,13 @@ def test_legacy_ae_args(tmp_path, monkeypatch, capsys):
     from armedit.cli.main import legacy_main
     from armedit.registry import get_task
 
-    ctx = legacy_context(str(ROOT / "tasks" / "so100_sort.py"), None, None)
+    ctx = legacy_context(str(CLASSIC), None, None)
     sort = get_task("so100/sort")
     assert ctx["task"].actions == list(sort.actions) and ctx["task"].description == sort.description
     assert ctx["key"] == "so100/sort"
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(ROOT / "tasks" / "so100_sort.py"),
+    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(CLASSIC),
                                       "--run", "runs/so100_sort", "--show"])
     legacy_main()
     out = json.loads(capsys.readouterr().out)
@@ -89,19 +90,20 @@ def test_legacy_without_run_uses_workspace(tmp_path, monkeypatch, capsys):
 
     init_workspace(tmp_path / "ws", examples=False)
     monkeypatch.setenv("ARMEDIT_WORKSPACE", str(tmp_path / "ws"))
-    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(ROOT / "tasks" / "so100_sort.py")])
+    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(CLASSIC)])
     legacy_main()
     assert (tmp_path / "ws" / "runs" / "so100" / "sort" / "results" / "rulebook.json").exists()
 
 
 def test_ae_shim_subprocess_refusal(tmp_path):
-    """The ae.py shim, as the old dashboard runs it: a checkpoint refusal exits 1 with the same JSON."""
+    """The skill's ae.py shim, run from any folder (it needs only the installed package): a checkpoint refusal
+    exits 1 with the same JSON."""
     run = tmp_path / "run"
     (run / "groups" / "g").mkdir(parents=True)
     src = ROOT / "src" / "armedit" / "examples" / "runs" / "so100" / "sort" / "groups" / "release_height" / "group.yaml"
     (run / "groups" / "g" / "group.yaml").write_text(src.read_text())
-    p = subprocess.run([sys.executable, str(AE), "subsets", "--task", "tasks/so100_sort.py", "--run", str(run),
-                        "--group", "g"], capture_output=True, text=True, cwd=ROOT)
+    p = subprocess.run([sys.executable, str(AE), "subsets", "--task", str(CLASSIC), "--run", str(run),
+                        "--group", "g"], capture_output=True, text=True, cwd=tmp_path)
     assert p.returncode == 1, p.stderr
     err = json.loads(p.stderr.strip().splitlines()[-1])
     assert err["refused"] and err["missing_checkpoints"] == ["2_localize"]

@@ -36,7 +36,7 @@ def test_train_small_run(tmp_path):
 
 
 def test_train_matches_old_on_small_run():
-    """The new collection reproduces the dataset recorded from the old arm/train_bc.py (tests/golden)."""
+    """The new collection reproduces the dataset recorded from the old trainer, arm/train_bc.py (legacy; tests/golden)."""
     from armedit.train.bc import collect_dataset
 
     g = json.loads((GOLDEN / "train_dataset_sort.json").read_text())

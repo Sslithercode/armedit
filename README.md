@@ -66,10 +66,14 @@ policy. See [docs/tasks.md](docs/tasks.md).
 | Path | What it is |
 | --- | --- |
 | `src/armedit/` | The package: the `armedit` CLI (`cli/`), operations (`ops/`), workspaces (`workspace.py`), the registry of robots and tasks (`registry.py`, entry-point groups `armedit.robots` and `armedit.tasks`), the task record (`tasks/base.py`), shared environment parts (`envs/`, `tasks/so100/parts.py`), the SO-100 robot (`robots/so100/`), the trainer (`train/`) and the packaged example runs (`examples/`). |
-| `tests/` | The package tests. |
+| `tests/` | The package tests (`tests/golden/`: reference outputs recorded from the original research code; `tests/fixtures/`: small test inputs). |
 | `docs/` | User docs (`tasks.md`) and design notes (`docs/superpowers/`). |
-| `dashboard/`, `physical/`, `arm/`, `tasks/` | The original research code: the local dashboard, the real-arm runner, the sorting environment and the task adapters. They still work (through thin shims onto the package) until plan 3 moves them in. |
-| `.claude/skills/arm-edit-agent/` | The Claude Code skill, which drives the same operations. |
+| `tools/` | Maintainer scripts (`build_examples.py` rebuilds the packaged example runs). |
+| `skill/arm-edit-agent/` | The Claude Code skill, which drives the same operations through the installed package. To use it, copy `skill/arm-edit-agent/` into your project's `.claude/skills/` (or `~/.claude/skills/`). Its `scripts/ae.py` is the old command-line entry point and works from any folder once armedit is installed. |
+
+The original research code (the local dashboard, the real-arm runner, the old environments and task adapters, and
+the golden-file recorder) is no longer in the repository; it is kept outside it (in `SDP/legacy/`, which is not
+shipped) until plan 3 moves the dashboard and the real-arm runner into the package.
 
 ## Status
 

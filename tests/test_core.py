@@ -15,7 +15,6 @@ import torch
 import yaml
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
 
 from armedit import behavior as B
 from armedit import edit
@@ -97,10 +96,9 @@ _CLASSIC_ADAPTER = """
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "arm"))
-sys.path.insert(0, str(ROOT / ".claude" / "skills" / "arm-edit-agent" / "scripts"))
+sys.path.insert(0, str(ROOT / "lib"))
 from so100_sort import ACTIONS as _ACTIONS, OBS_NAMES, So100SortEnv
-from armedit.policy import load_torch
+from armedit.registry import get_task
 NAME = "so100_sort"
 DESCRIPTION = "d"
 ACTIONS = list(_ACTIONS)
@@ -108,7 +106,15 @@ VARIABLES = {}
 def make_env():
     return So100SortEnv()
 def load_policy():
-    return load_torch(ROOT / "models" / "so100_sort_bc.pt")
+    return get_task("so100/sort").load_default_policy()
+"""
+
+# a project environment module the classic adapter imports (as the old arm/so100_sort.py did)
+_CLASSIC_ENV = """
+from armedit.robots.so100 import PROFILE
+from armedit.tasks.so100.sort import OBS_NAMES, SortEnv
+ACTIONS = list(PROFILE.sim_joints)
+So100SortEnv = SortEnv
 """
 
 
@@ -118,12 +124,12 @@ def test_cache_key_changes_with_adapter_and_env_code(tmp_path):
     from armedit.rollouts import code_hash
     from armedit.task import Task
     (tmp_path / "tasks").mkdir()
-    (tmp_path / "arm").mkdir()
+    (tmp_path / "lib").mkdir()
     dst = tmp_path / "tasks" / "so100_sort.py"
-    env = tmp_path / "arm" / "so100_sort.py"
-    shutil.copy(ROOT / "arm" / "so100_sort.py", env)
-    # a classic adapter that imports a project module; the real tasks/ adapters are now shims over the registry
-    text = _CLASSIC_ADAPTER.replace('str(ROOT / ".claude"', f'str(Path(r"{ROOT}") / ".claude"')
+    env = tmp_path / "lib" / "so100_sort.py"
+    env.write_text(_CLASSIC_ENV, encoding="utf-8")
+    # a classic adapter that imports a project module
+    text = _CLASSIC_ADAPTER
     dst.write_text(text, encoding="utf-8")
     saved = sys.modules.pop("so100_sort", None)      # import the scratch copy of the environment
     try:
@@ -597,10 +603,10 @@ def test_resolve_ops_keeps_added_unit_gate():
 
 
 def test_whole_network_edit_check_refuses_add_unit():
-    import ae
+    from armedit.ops.edits import refuse_unitless_ops
     with pytest.raises(SystemExit, match="edit-check --group"):
-        ae.refuse_unitless_ops([{"op": "add_unit", "layer": "L1", "name": "x"}])
-    ae.refuse_unitless_ops([{"op": "scale_unit", "layer": "L1", "unit": 2, "scale": 0.8}])     # unit ops pass
+        refuse_unitless_ops([{"op": "add_unit", "layer": "L1", "name": "x"}])
+    refuse_unitless_ops([{"op": "scale_unit", "layer": "L1", "unit": 2, "scale": 0.8}])     # unit ops pass
 
 
 # ---------------------------------------------------------------- plan-check: corrected prediction, size
@@ -637,17 +643,24 @@ def test_plan_size_counts_what_the_plan_touches(pol):
 
 # ---------------------------------------------------------------- flip_input (a 0/1 input read as 1 - x)
 
+# the sorting task's state bank (train/val), copied from the research run folder (read only)
+SORT_RUN = HERE / "fixtures" / "so100_sort_run"
+
+
 @pytest.fixture
-def sort_task(monkeypatch):
-    """The sorting adapter, run from the project root so resolve_ops finds runs/so100_sort/bank (read only)."""
+def sort_task(monkeypatch, tmp_path_factory):
+    """The sorting task, run from a scratch folder holding its state bank at runs/so100/sort/bank, where
+    resolve_ops looks without an explicit run directory."""
     from armedit.task import Task
-    monkeypatch.chdir(ROOT)
-    return Task(ROOT / "tasks" / "so100_sort.py")
+    cwd = tmp_path_factory.mktemp("sort_cwd")
+    shutil.copytree(SORT_RUN, cwd / "runs" / "so100" / "sort")
+    monkeypatch.chdir(cwd)
+    return Task("so100/sort")
 
 
 def _sort_states(task, n=300):
     from armedit import bank
-    o = bank.load(ROOT / "runs" / task.name, "val")["obs"]
+    o = bank.load(SORT_RUN, "val")["obs"]
     rng = np.random.default_rng(0)
     s = o[rng.choice(len(o), n, replace=False)].copy()
     s[:, task.inputs.index("block_is_red")] = rng.integers(0, 2, n)
@@ -715,11 +728,11 @@ def test_plan_check_counts_flip_as_no_hidden_units(pol):
 
 def test_flip_input_card_and_unit_free_group(tmp_path, sort_task):
     from armedit import workflow as W
-    card = W.input_card(sort_task, "I.block_is_red", run=ROOT / "runs" / sort_task.name)
+    card = W.input_card(sort_task, "I.block_is_red", run=SORT_RUN)
     assert card == {"id": "I.block_is_red", "kind": "input", "layer": "input", "input": "block_is_red",
                     "input_index": sort_task.inputs.index("block_is_red")}
     with pytest.raises(SystemExit, match="holding"):
-        W.input_card(sort_task, "I.grip_x", run=ROOT / "runs" / sort_task.name)
+        W.input_card(sort_task, "I.grip_x", run=SORT_RUN)
     gdir = _group_dir(tmp_path, cands=False)
     B.write_yaml(B.card_path(gdir, "I.block_is_red"), card)
     B.record(gdir, "1_group", True, {}, "localize")
@@ -731,9 +744,9 @@ def test_flip_input_card_and_unit_free_group(tmp_path, sort_task):
 
 
 def test_whole_network_edit_check_refuses_flip_input():
-    import ae
+    from armedit.ops.edits import refuse_unitless_ops
     with pytest.raises(SystemExit, match="edit-check --group"):
-        ae.refuse_unitless_ops([{"op": "flip_input", "input": 3, "amount": 1}])
+        refuse_unitless_ops([{"op": "flip_input", "input": 3, "amount": 1}])
 
 
 # ---------------------------------------------------------------- request.yaml `redefines` (outcomes the request changes)
@@ -794,7 +807,7 @@ def test_sensitivity_flip_safe_range_with_redefines(tmp_path, sort_task):
     from armedit.checks import thresholds
     (tmp_path / "bank").mkdir()
     for f in ("train.npz", "val.npz"):
-        shutil.copy(ROOT / "runs" / sort_task.name / "bank" / f, tmp_path / "bank" / f)
+        shutil.copy(SORT_RUN / "bank" / f, tmp_path / "bank" / f)
     gdir = B.group_dir(tmp_path, "bins")
     B.write_yaml(gdir / "group.yaml", {"name": "bins", "goal_size": 0.5, "members": [
         {"name": "red_wrong", "metric": "wrongbin_red", "change": "absolute", "goal_size": 0.5,

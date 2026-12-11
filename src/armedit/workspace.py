@@ -19,8 +19,8 @@ CONFIG_NAME = "armedit.toml"
 ENV_VAR = "ARMEDIT_WORKSPACE"
 FOLDERS = ("saved", "agent_runs", "traces", "calibration", "models", "logs", "tasks", "runs")
 
-# Defaults copied from the research code: physical/common.py ROBOT_ID, physical/run.py `--block` default
-# (0, 20) cm, camera 0 is the first camera (the research code had no camera setting).
+# Defaults copied from the research code (legacy, see SDP/legacy): physical/common.py ROBOT_ID, physical/run.py
+# `--block` default (0, 20) cm, camera 0 is the first camera (the research code had no camera setting).
 TEMPLATE = '''robot = "{robot}"
 
 [hardware]

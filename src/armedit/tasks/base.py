@@ -53,7 +53,7 @@ class TaskSpec:
 
     def as_adapter_namespace(self) -> dict:
         """The module-level names a classic task adapter file defines (NAME is the registry key; the
-        legacy shims in tasks/ override it with their old run-directory name)."""
+        legacy adapter shims, see SDP/legacy, override it with their old run-directory name)."""
         model = files(f"armedit.tasks.{self.robot}").joinpath("models", self.default_model)
         with as_file(model) as path:
             model_path = path

@@ -1,5 +1,5 @@
 """The rebuilt environments reproduce the old simulation: golden files recorded from the old code
-(tools/golden/record_golden.py) are replayed through the package's TaskSpecs.
+(record_golden.py, legacy code kept outside the repo) are replayed through the package's TaskSpecs.
 
     uv run python -m pytest tests/test_equivalence.py -q
 """
@@ -117,7 +117,7 @@ def _episodes_match_golden(name, seed):
 
 
 def _expert_matches_golden(name):
-    """The new expert, acting on env.clean_obs() exactly as tools/golden/record_golden.py did (seed 0)."""
+    """The new expert, acting on env.clean_obs() exactly as record_golden.py (legacy) did (seed 0)."""
     spec = _spec(name)
     g = np.load(GOLDEN / f"expert_so100_{name}.npz")
     env, ex = spec.make_env(), spec.make_expert()
@@ -159,7 +159,6 @@ def test_transport_expert_matches_old():
 
 # ---------------------------------------------------------------- operations layer vs the old ae.py (golden CLI output)
 
-ROOT = Path(__file__).resolve().parents[1]
 IGNORED = {"armedit_version", "schema_version"}      # new version stamps; the golden files have no timing fields
 
 
@@ -216,13 +215,16 @@ def test_edit_check_lower_release_matches_golden(ws):
 
 @pytest.mark.parametrize("name", ["sort", "stack", "transport"])
 def test_setup_matches_golden(ws, name):
-    """As recorded (tools/golden/record_golden.py): `setup --task tasks/so100_<name>.py --no-bank`; the adapter
-    shim keeps the old NAME, so `task` is still "so100_<name>"."""
+    """As recorded (record_golden.py, legacy): `setup --task tasks/so100_<name>.py --no-bank`. The golden `task`
+    field is the old adapter NAME "so100_<name>"; run by registry name it reads "so100/<name>". That one field is
+    mapped; every other field must match exactly."""
     from armedit.ops import run_op
 
-    got = run_op("setup", str(ROOT / "tasks" / f"so100_{name}.py"), ws, no_bank=True)
+    got = json.loads(json.dumps(run_op("setup", f"so100/{name}", ws, no_bank=True), default=float))
     want = json.loads((GOLDEN / f"setup_so100_{name}.json").read_text())
-    bad = _diff(json.loads(json.dumps(got, default=float)), want)
+    assert want["task"] == f"so100_{name}" and got["task"] == f"so100/{name}"
+    want["task"] = f"so100/{name}"
+    bad = _diff(got, want)
     assert not bad, bad
     saved = json.loads((ws.run_dir(f"so100/{name}") / "setup.json").read_text())
     assert not _diff(saved, want)

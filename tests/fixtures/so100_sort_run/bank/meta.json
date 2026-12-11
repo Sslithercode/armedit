@@ -1,0 +1,26 @@
+{
+ "train": {
+  "seeds": [
+   0,
+   39
+  ],
+  "states": 4646,
+  "mean_return": 0.925
+ },
+ "val": {
+  "seeds": [
+   40,
+   49
+  ],
+  "states": 998,
+  "mean_return": 1.0
+ },
+ "test": {
+  "seeds": [
+   50,
+   59
+  ],
+  "states": 1046,
+  "mean_return": 1.0
+ }
+}

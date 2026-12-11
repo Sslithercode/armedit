@@ -44,7 +44,8 @@ def emit(ctx, command, result, target=""):
 
 def legacy_key(task):
     """The registry key a task's runs live under in a workspace: the registry key itself, or for a classic
-    adapter file its NAME (the legacy shims tasks/so100_sort.py etc. keep NAME "so100_sort" -> "so100/sort")."""
+    adapter file its NAME (legacy adapters such as tasks/so100_sort.py, see SDP/legacy, keep NAME "so100_sort" ->
+    "so100/sort")."""
     if task.spec is not None:
         return task.ref
     from ..registry import tasks
