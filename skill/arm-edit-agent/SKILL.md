@@ -81,9 +81,9 @@ larger safe reach for any member), or the user's budget runs out. Explain-only r
 
 | Step | Job | Command | Checkpoint | If it fails |
 | --- | --- | --- | --- | --- |
-| 6 | Map the request | write `edits/<name>/request.yaml`; `request-check` | every change is a member metric with a direction and size; every kept behavior exists; `redefines` (optional) names known outcomes or `return`, none also in `keep` | the group lacks the behavior → add a member (back to 1; cached results are reused) or a new group |
-| 7 | Plan the edit | write `edits/<name>/plan.yaml`; `plan-check` | ops inside their cards' safe ranges; ≤ 5 units unless one set needs more; **prediction written first**; multi-unit edits don't fall short of the sum of their singles by > 30% (overshoot passes; when the combined value is off the sum it is saved as the corrected prediction in `plan_check.yaml`, which edit-check then uses); shift, add_unit and flip_input ops aren't held to the 5-unit rule (size reports the units they touch); **user approves** | re-plan from the dose curves; tell the user the largest safe change |
-| 8 | Apply and verify | `edit-check --group --name --save` | goal met (≥ 85% of the requested size, in its direction); within 50% of the prediction (the corrected one when plan-check saved one); kept behaviors within tolerance (`change: absolute` ones without a `tolerance`: their own min_effect); return ≥ 90%, bad outcomes ≤ +5 points; beats every safe random edit of the same shape (**weak** if < 5 random edits were safe); verified cards still hold (**weak** if there were none to check); exact undo | goal/prediction → back to 7 (max 2 retries); a card or kept behavior broke → back to 7 avoiding it; random edits as good → say the rulebook didn't help; after 2 retries stop and report |
+| 6 | Map the request | write `edits/<name>/request.yaml`; `request-check` | every change is a member metric with a direction and size; every kept behavior exists; `redefines` (optional) names known outcomes or `return`, none also in `keep`; `reach:<member>`: the rulebook reaches ≥ 85% of the size **in the requested direction** (a recorded gap doesn't excuse it) | the group lacks the behavior → add a member (back to 1; cached results are reused) or a new group; `reach:` fails → tell the user the largest safe change in that direction, or shrink the request |
+| 7 | Plan the edit | write `edits/<name>/plan.yaml`; `plan-check` | ops inside their cards' safe ranges; ≤ 5 units unless one set needs more; **prediction written first**; multi-unit edits don't fall short of the sum of their singles by > 30% (overshoot passes; when the combined value is off the sum it is saved as the corrected prediction in `plan_check.yaml`, which edit-check then uses); shift, add_unit and flip_input ops aren't held to the 5-unit rule (size reports the units they touch); `goal:<member>`: the prediction (corrected one if saved) points the requested way and reaches ≥ 85% of the size; **user approves** | re-plan from the dose curves; tell the user the largest safe change |
+| 8 | Apply and verify | `edit-check --group --name --save` | goal met (≥ 85% of the requested size, in its direction); within 50% of the prediction (the corrected one when plan-check saved one); kept behaviors within tolerance (`change: absolute` ones without a `tolerance`: their own min_effect); return ≥ 90%, bad outcomes ≤ +5 points; beats every safe random edit of the same shape (**weak** if < 5 random edits were safe; still fails if one of them did better); verified cards still hold (**weak** if there were none to check); exact undo | goal/prediction → back to 7 (max 2 retries); a card or kept behavior broke → back to 7 avoiding it; random edits as good → say the rulebook didn't help; after 2 retries stop and report |
 
 ## Kinds of edit
 
@@ -97,6 +97,34 @@ same checks, and exact undo.
 | **where / which value it aims for** ("place blocks 3 cm toward the bin's corner", "lift higher over the table") | `shift` along a direction | move a quantity the network computes, so its own feedback loop holds the new value |
 | **adds a behavior it has never shown** ("lift the block higher while carrying it over the middle of the table") | `add_unit` | a new neuron: its detector says **when** (a condition you choose), its action says **what** (a push on the outputs, or a shift of a direction in its own layer) |
 | **swaps or inverts what a 0/1 input means** ("send red blocks to the right bin") | `flip_input` | the first layer reads the input as 1 − x; `amount` 0…1 (an input card `I.<input>`: `sensitivity --cand I.<input> --op flip_input` makes it, no localize) |
+
+**Reuse before adding (rule).** Before adding anything new (a unit, a direction, a group member, a task),
+check whether the network or the run already has it: a detector unit, a saved direction card, an existing
+member or task. Add new only when nothing existing does the job, and write in `notes.md` what you checked.
+`design-unit` enforces this for units: it refuses when an existing unit of that layer already fires ON for
+its `--intended` condition (single-unit AUC ≥ 0.95 over the whole bank, within each member scope of the group,
+or within `--reuse-scope C`) and names the unit to gate on instead (`--gate nK`).
+
+**Edit what it perceives, not what it does: the first approach for "where / how far / which" requests.**
+A closed-loop policy corrects a pushed output but follows a changed perception or target. So first find the
+units or direction that carry the network's *perception* of the quantity (where it thinks the gripper or the
+block is, which bin it heads for, whether it holds a block), or better its *aim* when one is encoded, and
+shift that; push outputs directly only when no perceived quantity explains the behavior. For "how strongly /
+when" requests, scale and bias fit better. Look for an existing group, card or direction first (rule above).
+
+**Gate on units the network already has.** When the shift should apply only in one situation (per color,
+per phase), probe the situation first: `probe --variable carry_red --layer L1 [--scope holding == 1]` (a 0/1
+variable reports each unit's AUC). A unit that fires ON with AUC ≥ 0.95 there is an existing detector: gate
+the shift on it (`sensitivity --op shift --gate nK`, plan op `"gate": "nK"`). Check within the states that
+matter (e.g. `--scope holding == 1`): a detector can be clean while holding and look weak over the whole bank.
+A unit that detects the situation by being OFF can't gate it (a gate multiplies by activity). Design a new
+gate unit only when no existing one fires ON.
+
+**Tied encodings.** When two inputs encode the same quantity and must move together (a joint command and its
+joint angle: `c_rot` and `q_rot`), hold their difference fixed so the probe moves both:
+`--keep-fixed c_rot-q_rot,c_pitch-q_pitch,...` (entries may be variables, inputs, or arithmetic of them with
+`+ - * /`). A shift that moves one encoding and not the other gives the network contradictory signals: it
+ignores the shift or the arm breaks down.
 
 The policy is a closed-loop controller: it moves the joints until the gripper it observes reaches where it
 aims. Weakening its push toward the bin is usually undone by the loop (the arm keeps moving a few steps

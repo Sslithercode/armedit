@@ -107,6 +107,12 @@ encodings of the same quantity (e.g. a relative position and the absolute positi
 stay free so they move with V; any other input left free that merely correlates with V through the policy's own
 behavior leaks into the shift vector, even at R² ≥ 0.9, and the shift then moves quantities V doesn't determine.
 Read `shift_vector_top`: every kept input should be one that V (with the fixed variables) determines by definition.
+`--keep-fixed` entries may be task variables, input names, or arithmetic of them (`+ - * /`, unary minus,
+numbers, parentheses; nothing else is accepted): `--keep-fixed c_rot-q_rot` holds a joint command and its joint
+angle together, so both move with V. The result is saved as `results/shift-<layer>-<V>-<hash>.json` (the hash
+covers scope, keep-fixed and min-r2, so different settings don't overwrite each other); `--save` reports
+`saved: {card, direction_file}`. For a 0/1 variable or condition (e.g. `carry_red`), the best single unit's AUC is
+how you find an existing detector to gate on (see design-unit below).
 
 ## regimes [--layer L] [--ks 2,3,4,6] [--save]
 Clusters the layer's on/off patterns, fits one linear controller per cluster, and flies the controllers
@@ -205,8 +211,8 @@ that passed only because the comparison was too thin, marked `"weak": true`: rep
 | `sensitivity --cand C` | 5 | `--op scale\|bias\|shift\|add_unit\|flip_input`, `--grid` (scale default 1.2,0.9,0.8,0.6,0.4; flip_input default 0,0.25,0.5,0.75,1, values in [0, 1]; bias/shift/add_unit required; add_unit: the action amount, safe range around 0; flip_input: `--cand I.<input>`, the card is made when missing), `--gate U` (shift; reports `gate_typical_activity` and puts it into every op as `gate_norm`), `--outputs Elbow,Wrist_Pitch` (scale); output also `usable_threshold` per member (the null, or min_effect: absolute members default to `absolute_min_effect_frac` x goal size) and `neighbor_tolerance` | select |
 | `group-rulebook` | A | | val_rollouts |
 | `final-eval --group G` | A | once per group version | test, test_rollouts |
-| `request-check --name N` | 6 | | val_rollouts |
-| `plan-check --name N` | 7 | `--approved-by user\|assumed` | select |
+| `request-check --name N` | 6 | checks `reach:<member>`: rulebook reach in the requested direction ≥ 85% of the size (a gap doesn't excuse it) | val_rollouts |
+| `plan-check --name N` | 7 | `--approved-by user\|assumed`; checks `goal:<member>`: prediction in the requested direction, ≥ 85% of the size | select |
 | `edit-check --group G --name N` | 8 | `--random 10`, `--save` | val_rollouts |
 | `edit-accept --name N` | after 8 | | |
 | `status` | any | | |
@@ -308,5 +314,14 @@ are added first from their cards. Output:
   silent unit changes nothing) and `mean_output_change_where_on`
 - `checks`: `mcc` ≥ `unit_min_mcc`, `off_target` ≤ `unit_max_off_target` (val), `reads_layer_below`, `gate_binary`
 `--save` writes `cards/U.<name>.yaml` (kind `new_unit`; see references/behavior-groups.md).
+**Reuse before adding:** design-unit first computes, for every unit of the new unit's layer, the AUC of
+its activity for the `--intended` condition, over the whole train bank, within each member scope of the group,
+and within `--reuse-scope C` if given. If a unit that fires ON reaches `existing_detector_auc` (0.95) in any of
+these, it refuses: `n35 already detects carry_blue == 1 within holding == 1 (AUC 0.969): gate on n35 (--gate n35)`.
+`--force-reason` overrides it (logged to decisions.md; report it). Units that detect the condition by being OFF
+are listed under `anti_detectors` for information only: a gate can't be inverted. The card records
+`existing_detectors_checked`.
+`sensitivity --op shift --gate U.<name>` adds the group's `U.<name>` card first (its own action at amount 0) and
+gates the shift on it; an unknown name lists the available `U.` cards.
 `coupling --cand U.N` adds the unit at its default amount (nulls: same detector, random action vectors of the
 same norm); `sensitivity --cand U.N --op add_unit --grid a,b,c` doses the amount; both need step 1 only.
