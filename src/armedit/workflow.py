@@ -1,5 +1,5 @@
 """The step-by-step behavior-group workflow (SKILL.md). One function per step; each computes its
-checkpoint, writes it to the group's status.yaml, and returns a compact result for ae.py to print.
+checkpoint, writes it to the group's status.yaml, and returns a compact result for the CLI to print.
 
 Steps and commands:
     1   group-check      validate group.yaml (metrics stable, scopes cover, members related, size)
@@ -25,7 +25,7 @@ from .conditions import variable_values
 from .policy import load_torch, save_torch
 from .rollouts import Runner
 from .structure import correlated_clusters
-from .task import policy_hash  # noqa: F401  (also used by ae.py)
+from .task import policy_hash  # noqa: F401  (also used as workflow.policy_hash by ops/inspect.py)
 
 
 # ---------------------------------------------------------------- shared
@@ -263,12 +263,13 @@ _BINARY_CACHE = {}
 
 def binary_inputs(task, run=None):
     """Indices of the raw inputs whose every value in the state bank (train + val) is exactly 0 or 1. `run` is the
-    run directory (default runs/<task name> under the current directory, as ae.py uses)."""
+    run directory (default runs/<task name> under the current directory, the compatibility default without a
+    workspace)."""
     rd = Path(run) if run is not None else Path.cwd() / "runs" / task.name
     files = [f for f in (rd / "bank" / "train.npz", rd / "bank" / "val.npz") if f.exists()]
     if not files:
         raise SystemExit(f"flip_input needs the state bank to check that the input is 0/1: no {rd / 'bank'} "
-                         f"(run `ae.py setup` first)")
+                         f"(run `armedit setup --task ...` first)")
     key = tuple((str(f.resolve()), f.stat().st_mtime_ns) for f in files)
     if key not in _BINARY_CACHE:
         obs = np.concatenate([np.load(f)["obs"] for f in files])
@@ -812,7 +813,7 @@ def check_mechanism(ctx, args, test=False):
         failed.append("behavioral")
     extra_states = 0
     if not test and (ctx["run"] / "bank" / "val_extra.npz").exists():
-        ex = bank.load(ctx["run"], "val_extra")["obs"]          # optional top-up (ae.py setup --extra-val-episodes N)
+        ex = bank.load(ctx["run"], "val_extra")["obs"]          # optional top-up (armedit setup --extra-val-episodes N)
         obs, extra_states = np.concatenate([obs, ex]), int(len(ex))
     _, va, _ = forward(r.base, obs)
     fires = va[layer][:, j] > thr
@@ -835,7 +836,7 @@ def check_mechanism(ctx, args, test=False):
             # passes/fails as computed, but the MCC rests on few firing states: report it as weak
             res["activation"].update(weak=True, weak_reason=(
                 f"the unit fires on only {res['firing_states_val']} val states (< min_firing_states "
-                f"{T['min_firing_states']}); `ae.py setup --extra-val-episodes N` adds val states"))
+                f"{T['min_firing_states']}); `armedit setup --task ... --extra-val-episodes N` adds val states"))
         cond = args.matters_when or args.fires_when
         t = r.stats(s, [{**B.zero_spec(layer, [j])[0], "when": cond}])
         f = r.stats(s, [{**B.zero_spec(layer, [j])[0], "unless": cond}])

@@ -1,5 +1,5 @@
-"""The behavior-group workflow commands (ae.py's `addg` commands): each runs one armedit.workflow step, which
-refuses to run before its prerequisite checkpoint passes unless forced with a reason (logged to decisions.md)."""
+"""The behavior-group workflow commands (the original research CLI's `addg` commands): each runs one
+armedit.workflow step, which refuses to run before its prerequisite checkpoint passes unless forced with a reason (logged to decisions.md)."""
 
 from .. import workflow
 from .context import wf

@@ -52,5 +52,5 @@ def load(run_dir: Path, split: str, allow_test=False):
         return dict(np.load(run_dir / "heldout" / "test.npz"))
     p = run_dir / "bank" / f"{split}.npz"
     if not p.exists():
-        raise FileNotFoundError(f"no state bank at {p}; run `ae.py setup` first")
+        raise FileNotFoundError(f"no state bank at {p}; run `armedit setup --task ...` first")
     return dict(np.load(p))

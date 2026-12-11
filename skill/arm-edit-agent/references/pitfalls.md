@@ -70,4 +70,4 @@ shift along the whole vector.
 - Some nets keep a behavior in single units, others spread it over many units; that's why `trace`,
   `groups`, coupled sets and direction cards exist.
 - With small effects (a robust policy where a random unit costs little), use more val episodes
-  (`SEEDS`) and lean on the condition test.
+  (the task's `seeds`) and lean on the condition test.

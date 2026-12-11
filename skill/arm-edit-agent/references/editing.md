@@ -9,7 +9,7 @@ Formats: `references/behavior-groups.md`. The rest of this file is the older who
 ## 1. Turn the request into a target
 "Move the wrist less aggressively" → output `Wrist_Pitch` (a continuous action dimension), direction
 `decrease`, metric `absmean_Wrist_Pitch` (default metrics: `mean_<dim>` / `absmean_<dim>`, discrete
-`share_<action>`) or an adapter METRICS name such as `arm_effort`.
+`share_<action>`) or a task `metrics` name such as `arm_effort`.
 "Put red blocks in the right bin" → an outcome-level target; find the rules that fire on `block_is_red`
 during carry (`holding == 1`) and push the base joint (`Rotation`), then design the edit around them (scale or, if needed, a
 `run` experiment with `set`/`formula` ops first to see what change produces the right outcome).

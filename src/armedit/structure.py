@@ -61,7 +61,7 @@ def split_jobs(runner, layer, j, train_obs, val_obs, seeds, threshold=None, kmax
         matters_when = mattering[0] if len(mattering) == 1 else " or ".join(f"({c})" for c in mattering)
     return {"k": k, "silhouette": round(float(s), 3), "jobs": jobs, "fires_when": union,
             "fires_mcc_val": round(union_mcc, 3), "matters_when": matters_when, "full_drop": round(full, 1),
-            "next": "check the rule with: ae.py check-rule --unit ... --fires-when '<fires_when>' --matters-when '<matters_when>'"}
+            "next": "check the rule with: armedit check-rule --task ... --unit ... --fires-when '<fires_when>' --matters-when '<matters_when>'"}
 
 
 # ---------------------------------------------------------------- groups

@@ -10,7 +10,7 @@ An intervention is a list of ops. Each op:
     {"layer": "L2", "op": "shift",   "vector": [...], "amount": 1.0, "gate": null, "gate_norm": null}
                                                                     add amount * vector (times unit `gate`'s activity
                                                                     / gate_norm if a gate is given): the same shift as
-                                                                    the `shift` edit op. `ae.py run` also accepts {"file": ...},
+                                                                    the `shift` edit op. `armedit run` also accepts {"file": ...},
                                                                     {"name or nK": coef} vectors and named gates; a gate
                                                                     "U.<name>" (a unit added by an add_unit op in the run)
                                                                     becomes [[index, sign], ...] (resolve_unit_gates)

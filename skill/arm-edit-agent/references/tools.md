@@ -1,12 +1,12 @@
 # Tools reference
 
-All commands: `armedit <command> --task so100/sort --workspace W` (or the old form, from any folder:
-`python <this skill>/scripts/ae.py <command> --task <adapter.py or so100/sort> [--run DIR]`). `runs/<task>/`
-below is the task's run directory: `W/runs/<robot>/<task>/`, or `--run DIR`.
+All commands: `armedit <command> --task so100/sort --workspace W` (`armedit tasks --workspace W` lists the
+task names; `armedit <command> --help` lists a command's options). `runs/<task>/`
+below is the task's run directory: `W/runs/<robot>/<task>/`.
 Each prints a compact JSON result, saves it in full to `runs/<task>/results/<command>-<target>.json`,
 and appends one line to `runs/<task>/log.jsonl`. Episode results are cached in
 `runs/<task>/cache.sqlite` by (weights, code, intervention, edit, seed, group behaviors): repeating anything
-is free. "Code" is a hash of the task adapter, the project modules it imports (e.g. the environment) and the
+is free. "Code" is a hash of the task file, the project modules it imports (e.g. the environment) and the
 skill modules that run episodes, so editing a metric or the environment never serves stale results.
 Episodes run on a pool of worker processes (one pool map per batch of specs); if a worker dies (killed, out of
 memory, a crash in the simulator), the command fails with `BrokenProcessPool` instead of waiting forever.
@@ -25,7 +25,7 @@ Units are written `L<layer>.n<index>`, e.g. `L2.n30`. L1 is the first hidden lay
 - add_unit (a new neuron) and design-unit
 
 ## setup
-Loads the adapter and model, runs baseline episodes, builds the state bank (train/val/test states),
+Loads the task and model, runs baseline episodes, builds the state bank (train/val/test states),
 and measures null baselines per hidden layer. Options: `--no-bank`, `--null-units N` (default 10),
 `--extra-val-episodes N` (default 0: record N more episodes' states, seeds `val_extra`, into
 `bank/val_extra.npz` for rare units' MCC checks; on an existing bank only this top-up runs; never the test split).
@@ -171,7 +171,7 @@ output only, not when it fires. `scale_unit` scales all its outgoing weights. Sc
 - `edit-undo --name N`: restores the original weights from the log and checks they match exactly.
 
 Metrics: discrete `share_<action>` (share of steps choosing it), continuous `mean_<dim>` /
-`absmean_<dim>`, or any name in the adapter's `METRICS`.
+`absmean_<dim>`, or any name in the task's `metrics`.
 
 ## Seeds
 | Name | Default | Used by |
@@ -183,7 +183,7 @@ Metrics: discrete `share_<action>` (share of steps choosing it), continuous `mea
 | select | episodes 0-19 | edit-screen |
 | val_rollouts | episodes 100-129 | check-rule, split-jobs, check-group, regimes, run, edit-check |
 | test_rollouts | episodes 1000-1029 | final-eval only |
-An adapter can override any of these with `SEEDS = {"val_rollouts": (100, 160), ...}`.
+A task can override any of these with `seeds={"val_rollouts": range(100, 160), ...}`.
 
 ## Behavior-group workflow commands
 All take `--group <g>` (folder `runs/<task>/groups/<g>/`) and `--force-reason TEXT` (run although the
@@ -228,7 +228,7 @@ effective shift is (amount / g) · gate activity · vector. `sensitivity --gate 
 activity when on (mean over train states above its fire threshold; 1.0 for a 0/1 input), so amounts and safe
 ranges are in the variable's units while the gate is on, whatever the gate's scale. plan-check converts an op
 with a different `gate_norm` to the dose curve's units before the range check; edit-check's random edits
-keep the gate and gate_norm; undo is exact either way). On the input layer, units are the adapter's `INPUTS` names.
+keep the gate and gate_norm; undo is exact either way). On the input layer, units are the task's `inputs` names.
 `run --spec` interventions also accept `"layer": "input"`.
 Bad-outcome rates in edit and dose-curve results are shown as `{original, edited, change}`; the limit applies to `change`.
 
@@ -236,7 +236,7 @@ Bad-outcome rates in edit and dose-curve results are shown as `{original, edited
 ```json
 {"op": "flip_input", "input": "block_is_red", "amount": 1, "card": "I.block_is_red"}
 ```
-- **input**: an `INPUTS` name or index; only a 0/1 input (every value in the state bank, train + val, is 0 or
+- **input**: an `inputs` name or index; only a 0/1 input (every value in the state bank, train + val, is 0 or
   1). Any other input is refused with the list of binary inputs, and nothing is applied.
 - **amount** a in [0, 1]: the first layer reads the input as x + a(1 − 2x): 0 = no change (weights identical),
   1 = it reads 1 − x (0 and 1 swapped). Weights: with w = W1[:, i] before the op, W1[:, i] ← (1 − 2a)·w,
@@ -262,7 +262,7 @@ Bad-outcome rates in edit and dose-curve results are shown as `{original, edited
 - `sensitivity ... --redefines a,b`: comma list of outcome names and/or `return`. The dose curve's `safe` (and
   so `safe_range`, `usable_for` and group-rulebook's reach) skips exactly these. Return and every other bad
   outcome stay gated. The result and the card record `redefines`. An unknown name (not seen in the baseline or
-  the curve, not in the adapter's optional `OUTCOMES`, not a group `outcome:` metric) is refused.
+  the curve, not in a classic adapter's optional `OUTCOMES`, not a group `outcome:` metric) is refused.
 - request.yaml `redefines: [...]`: request-check refuses a name also in `keep`, or an unknown one.
 - plan-check:
   - `op<i>:...:redefines` fails when the card's dose curve skipped a name the request doesn't list.
@@ -281,7 +281,7 @@ Bad-outcome rates in edit and dose-curve results are shown as `{original, edited
  "action": {"shift": {"vector": {"file": "groups/<g>/directions/D.L1.grip_z.json"}}},
  "amount": 0.02}
 ```
-- **detector** reads only the layer below: raw inputs for L1 (`INPUTS` names or indices), L(n-1) units for
+- **detector** reads only the layer below: raw inputs for L1 (`inputs` names or indices), L(n-1) units for
   Ln (`"n12"`, or `"U.<name>"` for a unit added earlier). z = terms · below + bias. `gate` (optional, a unit
   of the layer below that is exactly 0 or 1: a 0/1 input or a step `U.<name>`) adds M·(gate − 1), M =
   `gate_strength` (default 1e3 · (1 + Σ|w| + |b|)), so the unit is off whenever the gate is 0.

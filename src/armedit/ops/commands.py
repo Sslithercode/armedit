@@ -1,5 +1,5 @@
-"""The command table: every command of the old ae.py with the same names, parameters, defaults, choices and
-help, and `run_op`, which runs one of them and returns its result."""
+"""The command table: every command of the original research CLI with the same names, parameters, defaults,
+choices and help, and `run_op`, which runs one of them and returns its result."""
 from __future__ import annotations
 
 import os
@@ -210,7 +210,7 @@ def option(p: Param) -> str:
 
 
 def default_argv(name, task, kwargs):
-    """The ae.py-style argument list logged for a programmatic call."""
+    """The CLI-style argument list logged for a programmatic call."""
     out = [name, "--task", str(task)]
     for k, v in kwargs.items():
         if v is True:
@@ -241,12 +241,12 @@ def make_args(cmd: Command, kwargs: dict) -> SimpleNamespace:
 def run_op(name: str, task, workspace, /, *, run=None, argv=None, **kwargs) -> dict:
     """Run one command and return its result. `task`: registry name ("so100/sort") or adapter path. The run folder
     is the workspace's (runs/<robot>/<task>) unless `run` names one; stacked edits (base/current.pt) set
-    ARMEDIT_BASE for the call. The result is saved to results/<cmd>[-target].json and logged to log.jsonl as ae.py
-    did. A refusal (checkpoint gate and similar) raises OpRefused, a SystemExit carrying ae.py's message.
+    ARMEDIT_BASE for the call. The result is saved to results/<cmd>[-target].json and logged to log.jsonl. A
+    refusal (checkpoint gate and similar) raises OpRefused, a SystemExit carrying the refusal message.
 
     Relative `file` paths stored in run files (plan.yaml `vector: {file: runs/...}`, cards' direction_file) are
     read from ctx["root"]: the workspace root in the workspace's run folder; with an explicit `run`, the current
-    folder, as ae.py did. The process's current folder is never changed.
+    folder (the compatibility path). The process's current folder is never changed.
 
     Not thread-safe: one call at a time per process. A call sets process-global state: the ARMEDIT_BASE
     environment variable (inherited by rollout workers), the module global behavior.ABSOLUTE, and sys.modules

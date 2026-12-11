@@ -5,10 +5,6 @@ __pycache__/
 SDP/
 runs/
 !src/armedit/examples/runs/
-mujoco_menagerie/
-dashboard/saved/
-dashboard/agent_runs/
-physical/logs/
 *.sqlite
 /workspace*/
 .claude/settings.local.json

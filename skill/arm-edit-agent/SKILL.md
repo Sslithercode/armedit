@@ -25,16 +25,28 @@ writes pass/fail to `groups/<g>/status.yaml`, and says what to do next. Inside a
 refuses to run until the checkpoint before it has passed, unless you pass `--force-reason "<why>"`,
 which is logged to `decisions.md` and must be reported.
 
-All commands: `armedit <command> --task so100/sort --workspace W --group <g> ...` (needs the armedit package;
-`armedit tasks` lists the task names, including task files in `W/tasks/`). A task's run directory, written
-`runs/<task>/` below, is `W/runs/<robot>/<task>/`. The old form still works from any folder:
-`python <this skill>/scripts/ae.py <command> --task <adapter.py or so100/sort> [--run DIR] ...`.
+## Setup
+
+Install the package into the project with uv (`armedit[all]` adds the optional extras; the core install is
+enough for this skill), create a workspace, and list the tasks:
+```
+uv add "armedit[all] @ git+<repo-url>"
+armedit init W                  # armedit.toml, runs/, models/, tasks/ and example runs
+armedit tasks --workspace W     # so100/sort, so100/stack, so100/transport, plus W/tasks/*.py
+```
+All commands: `armedit <command> --task so100/sort --workspace W --group <g> ...` (`--task` takes a name
+from `armedit tasks`; `--workspace` may be left out when `$ARMEDIT_WORKSPACE` is set or the current folder is
+inside W). A task's run directory, written `runs/<task>/` below, is `W/runs/<robot>/<task>/`.
+`armedit <command> --help` lists a command's options. Example:
+`armedit status --task so100/sort --workspace W --group bin_swap`.
 Formats (group.yaml, request.yaml, plan.yaml, cards) and every threshold: `references/behavior-groups.md`.
 Command options and outputs: `references/tools.md`.
 
-## Step 0: adapter and setup (once per policy)
+## Step 0: task and setup (once per policy)
 
-Write `W/tasks/<name>.py` from `templates/task_template.py` (`references/task-adapter.md`). Variables are
+For a policy that isn't a built-in task, `armedit new-task <name> --workspace W` writes `W/tasks/<name>.py`
+(task `so100/<name>`); edit it (`references/task-adapter.md`), and train its policy with
+`armedit train so100/<name> --workspace W` if it has none. Variables are
 the vocabulary of every scope and rule; metrics are what behaviors are measured with. Run `setup`.
 **Checkpoint:** the policy does what its description says (returns, outcomes, action use); null
 baselines saved. **If it fails:** stop and tell the user; nothing proceeds on a mismatched description.

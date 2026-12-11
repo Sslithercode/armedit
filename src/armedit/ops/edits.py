@@ -1,5 +1,5 @@
-"""Whole-network edit commands (moved unchanged from ae.py): edit-screen, edit-check (with --group: step 8 of
-the behavior-group workflow), edit-undo."""
+"""Whole-network edit commands (unchanged from the original research CLI): edit-screen, edit-check (with
+--group: step 8 of the behavior-group workflow), edit-undo."""
 
 import json
 import sys
@@ -63,7 +63,7 @@ def cmd_edit_screen(ctx, args):
     rows.sort(key=lambda x: (not x["safe"], -x["target_change"]))
     return emit(ctx, "edit-screen", {"request": f"{args.direction} {metric}", "baseline_metric": round(base[metric], 4),
                               "candidates": rows,
-                              "next": "combine safe ops and confirm: ae.py edit-check --ops '<json list>' --target ... --save"},
+                              "next": "combine safe ops and confirm: armedit edit-check --task ... --ops '<json list>' --target ... --save"},
          f"{args.target}-{args.direction}")
 
 

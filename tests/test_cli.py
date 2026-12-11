@@ -1,4 +1,4 @@
-"""The `armedit` CLI and the legacy ae.py entry point.
+"""The `armedit` CLI and the compatibility entry point (legacy_main: the original research CLI's arguments).
 
     uv run python -m pytest tests/test_cli.py -q
 """
@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-AE = ROOT / "skill" / "arm-edit-agent" / "scripts" / "ae.py"
 CLASSIC = ROOT / "tests" / "fixtures" / "classic_so100_sort.py"      # a classic adapter file (NAME "so100_sort")
 
 
@@ -63,7 +62,7 @@ def test_cli_without_workspace_says_how(tmp_path, capsys):
 
 
 def test_legacy_ae_args(tmp_path, monkeypatch, capsys):
-    """Today's ae.py arguments: an adapter path and an explicit --run (relative to the current folder)."""
+    """The original research CLI's arguments: an adapter path and an explicit --run (relative to the current folder)."""
     from armedit.cli.main import legacy_context
     from armedit.cli.main import legacy_main
     from armedit.registry import get_task
@@ -74,7 +73,7 @@ def test_legacy_ae_args(tmp_path, monkeypatch, capsys):
     assert ctx["key"] == "so100/sort"
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(CLASSIC),
+    monkeypatch.setattr(sys, "argv", ["armedit-compat", "rulebook", "--task", str(CLASSIC),
                                       "--run", "runs/so100_sort", "--show"])
     legacy_main()
     out = json.loads(capsys.readouterr().out)
@@ -90,20 +89,23 @@ def test_legacy_without_run_uses_workspace(tmp_path, monkeypatch, capsys):
 
     init_workspace(tmp_path / "ws", examples=False)
     monkeypatch.setenv("ARMEDIT_WORKSPACE", str(tmp_path / "ws"))
-    monkeypatch.setattr(sys, "argv", ["ae.py", "rulebook", "--task", str(CLASSIC)])
+    monkeypatch.setattr(sys, "argv", ["armedit-compat", "rulebook", "--task", str(CLASSIC)])
     legacy_main()
     assert (tmp_path / "ws" / "runs" / "so100" / "sort" / "results" / "rulebook.json").exists()
 
 
-def test_ae_shim_subprocess_refusal(tmp_path):
-    """The skill's ae.py shim, run from any folder (it needs only the installed package): a checkpoint refusal
-    exits 1 with the same JSON."""
-    run = tmp_path / "run"
+def test_cli_subprocess_refusal(tmp_path):
+    """The `armedit` CLI as a process, run from a folder outside the workspace (it needs only the installed
+    package): a checkpoint refusal exits 1 with the refusal JSON on stderr."""
+    from armedit.workspace import init_workspace
+
+    ws = init_workspace(tmp_path / "ws", examples=False)
+    run = ws.run_dir("so100/sort")
     (run / "groups" / "g").mkdir(parents=True)
     src = ROOT / "src" / "armedit" / "examples" / "runs" / "so100" / "sort" / "groups" / "release_height" / "group.yaml"
     (run / "groups" / "g" / "group.yaml").write_text(src.read_text())
-    p = subprocess.run([sys.executable, str(AE), "subsets", "--task", str(CLASSIC), "--run", str(run),
-                        "--group", "g"], capture_output=True, text=True, cwd=tmp_path)
+    p = subprocess.run([sys.executable, "-m", "armedit.cli.main", "subsets", "--task", "so100/sort",
+                        "--workspace", str(ws.root), "--group", "g"], capture_output=True, text=True, cwd=tmp_path)
     assert p.returncode == 1, p.stderr
     err = json.loads(p.stderr.strip().splitlines()[-1])
     assert err["refused"] and err["missing_checkpoints"] == ["2_localize"]

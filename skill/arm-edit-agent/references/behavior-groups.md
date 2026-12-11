@@ -29,8 +29,8 @@ name: placement
 goal_size: 0.03                # the size of change you expect to ask for; sets the stability check
 members:                       # 1-4 related behaviors
   - name: red_release_x
-    metric: release_dx         # see metric forms below (here an adapter METRICS function)
-    scope: "carry_red == 1"    # where the behavior happens (adapter variables)
+    metric: release_dx         # see metric forms below (here a task `metrics` function)
+    scope: "carry_red == 1"    # where the behavior happens (task variables)
     change: absolute           # measured in metres, not relative to the baseline
     goal_size: 0.03
     targets: [Rotation, Pitch, Elbow, Wrist_Pitch]   # outputs it acts through (ACTIONS names); default all
@@ -75,7 +75,7 @@ name the tolerance used and where it came from).
 **Metric forms** (all computed per episode, inside the rollouts, on in-scope steps only):
 | Form | Meaning |
 | --- | --- |
-| `release_dx` | an adapter `METRICS` function on the in-scope steps: `fn(actions)` or `fn(actions, states)` |
+| `release_dx` | a task `metrics` function on the in-scope steps: `fn(actions)` or `fn(actions, states)` |
 | `"step: <formula>"` | mean over in-scope steps of a formula over variables and `a_<action>` columns (e.g. `"step: grip_z"`, `"step: abs(a_Wrist_Pitch)"`; discrete: 0/1 per action) |
 | `"first: <formula>"` | the formula (variables, `a_<action>`) on the first in-scope step; NaN if the scope never holds (e.g. `"first: grip_block_dist"` with scope `holding == 1`: how far off the grasp was) |
 | `"last: <formula>"` | the formula on the last in-scope step; NaN if the scope never holds (e.g. `"last: grip_dx_bin"` with scope `holding == 1`: where the block was let go) |
@@ -84,7 +84,7 @@ name the tolerance used and where it came from).
 | `"outcome: wrong_bin"` | 1 if the episode ended that way |
 
 Choose metrics that move when the behavior moves and stay quiet otherwise. A behavior with no clear
-metric isn't ready for this workflow: add a variable or metric to the adapter first.
+metric isn't ready for this workflow: add a variable or metric to the task first.
 
 **Step 1 checks** (val episodes, train states): `stable:<m>` relative SE ≤ `metric_stability` ×
 `goal_size`; `covers:<m>` share of the metric from in-scope steps ≥ `scope_coverage` (skipped for

@@ -1,5 +1,5 @@
 # Default verification thresholds. A run uses <run>/thresholds.yaml if present (copied there by
-# `ae.py setup`). Changing a threshold is a decision for the user: record who, when and why in
+# `armedit setup`). Changing a threshold is a decision for the user: record who, when and why in
 # <run>/decisions.md. Why each one exists: references/checks.md.
 
 activation_mcc: 0.6          # fires_when predicts firing (MCC; F1 rewards always-on units)

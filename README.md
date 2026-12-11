@@ -69,11 +69,11 @@ policy. See [docs/tasks.md](docs/tasks.md).
 | `tests/` | The package tests (`tests/golden/`: reference outputs recorded from the original research code; `tests/fixtures/`: small test inputs). |
 | `docs/` | User docs (`tasks.md`) and design notes (`docs/superpowers/`). |
 | `tools/` | Maintainer scripts (`build_examples.py` rebuilds the packaged example runs). |
-| `skill/arm-edit-agent/` | The Claude Code skill, which drives the same operations through the installed package. To use it, copy `skill/arm-edit-agent/` into your project's `.claude/skills/` (or `~/.claude/skills/`). Its `scripts/ae.py` is the old command-line entry point and works from any folder once armedit is installed. |
+| `skill/arm-edit-agent/` | The Claude Code skill, which drives the same operations through the installed package. To use it, install armedit in your project, copy `skill/arm-edit-agent/` into the project's `.claude/skills/` (or `~/.claude/skills/`), and run `armedit init`; the skill then runs `armedit <command> --task <robot/task> --workspace <dir> ...`. |
 
 The original research code (the local dashboard, the real-arm runner, the old environments and task adapters, and
-the golden-file recorder) is no longer in the repository; it is kept outside it (in `SDP/legacy/`, which is not
-shipped) until plan 3 moves the dashboard and the real-arm runner into the package.
+the golden-file recorder) is archived outside the repository. Plan 3 brings the dashboard and the real-arm runner
+into the package.
 
 ## Status
 

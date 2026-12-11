@@ -1,6 +1,7 @@
 """`armedit` command line: `armedit init [DIR]`, `armedit tasks`, and `armedit <command> --task so100/sort
-[--workspace W] ...` for every operation in armedit.ops.COMMANDS. `legacy_main()` is the old ae.py interface
-(`--task <adapter.py or name> [--run <dir>]`), kept for the old dashboard and SKILL.md."""
+[--workspace W] ...` for every operation in armedit.ops.COMMANDS. `legacy_main()` is the compatibility
+interface of the original research CLI (`<command> --task <adapter.py or name> [--run <dir>]`), for callers and
+scripts that still pass a classic adapter file and an explicit run folder."""
 from __future__ import annotations
 
 import argparse
@@ -13,7 +14,7 @@ from ..ops.context import context, legacy_key
 from ..registry import UnknownTaskError
 from ..workspace import NoWorkspaceError, find_workspace, init_workspace
 
-LEGACY_DOC = """arm-edit-agent tools. Run `python ae.py <command> --help` for each command's options.
+LEGACY_DOC = """armedit compatibility interface. Run `<prog> <command> --help` for each command's options.
 
     setup        inspect the model, check it does what the description says, build the state bank,
                  measure null baselines
@@ -50,7 +51,8 @@ Behavior-group workflow (SKILL.md; each command writes its checkpoint to groups/
 Group steps refuse to run before their prerequisite checkpoint passes, unless --force-reason '<why>'
 (logged to decisions.md).
 
-Every command takes --task <adapter.py> and optionally --run <dir> (default runs/<task NAME>).
+Every command takes --task <adapter.py> and optionally --run <dir> (default: the workspace's run folder for the
+task, or runs/<task NAME> under the current folder when there is no workspace).
 """
 
 
@@ -116,6 +118,10 @@ def _workspace_or_none(explicit=None):
 
 
 def main(argv=None) -> int:
+    rest = list(argv) if argv is not None else sys.argv[1:]
+    if rest[:1] == ["train"]:       # argparse's REMAINDER drops leading options such as `train --help`
+        from ..train.bc import main as train_main
+        return train_main(rest[1:])
     args = build_parser().parse_args(argv)
     if args.cmd == "init":
         ws = init_workspace(args.dir, robot=args.robot, examples=not args.no_examples)
@@ -155,7 +161,7 @@ def main(argv=None) -> int:
     return 0
 
 
-# ---------------------------------------------------------------- legacy ae.py
+# ---------------------------------------------------------------- compatibility: the original research CLI
 
 def build_legacy_parser():
     ap = argparse.ArgumentParser(description=LEGACY_DOC, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -178,7 +184,8 @@ def legacy_context(task, run=None, workspace=None):
 
 
 def legacy_main(argv=None):
-    """ae.py's interface: `ae.py <command> --task <adapter.py | name> [--run <dir>] ...`; prints the result."""
+    """The original research CLI's interface: `<command> --task <adapter.py | name> [--run <dir>] ...`; prints the
+    result."""
     args = build_legacy_parser().parse_args(argv)
     ws = _workspace_or_none()
     cmd = COMMANDS[args.cmd]

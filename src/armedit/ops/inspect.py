@@ -1,5 +1,5 @@
-"""Analysis commands (moved unchanged from ae.py): setup, survey, profile, check-rule, split-jobs, groups,
-check-group, trace, probe, regimes, run, gap, rulebook, final-eval. Each takes (ctx, args) and returns the result
+"""Analysis commands (unchanged from the original research CLI): setup, survey, profile, check-rule, split-jobs,
+groups, check-group, trace, probe, regimes, run, gap, rulebook, final-eval. Each takes (ctx, args) and returns the result
 that `emit` saved."""
 
 import json
@@ -102,8 +102,8 @@ def cmd_profile(ctx, args):
         hit = [u for u in json.loads(survey_path(ctx).read_text())["units"] if u["unit"] == args.unit]
         if hit:
             out["survey"] = hit[0]
-    out["next"] = ("tonic: ae.py check-rule --unit {u} --tonic --strength '<suggested_strength.formula>'" if out["tonic"]
-                   else "ae.py check-rule --unit {u} --fires-when '<condition>' (use suggested_fires_when or your own)").format(u=args.unit)
+    out["next"] = ("tonic: armedit check-rule --task ... --unit {u} --tonic --strength '<suggested_strength.formula>'" if out["tonic"]
+                   else "armedit check-rule --task ... --unit {u} --fires-when '<condition>' (use suggested_fires_when or your own)").format(u=args.unit)
     return emit(ctx, "profile", out, args.unit)
 
 
@@ -167,7 +167,7 @@ def cmd_groups(ctx, args):
                      "candidate": g["passed"]})
     rows.sort(key=lambda x: -x["joint_drop"])
     out = {"layer": layer, "clusters": len(rows), "candidates": [x for x in rows if x["candidate"]], "top": rows[:8],
-           "next": "verify a candidate on val seeds: ae.py check-group --layer L --units a,b,c --save"}
+           "next": "verify a candidate on val seeds: armedit check-group --task ... --layer L --units a,b,c --save"}
     return emit(ctx, "groups", out, layer)
 
 
@@ -239,8 +239,8 @@ def cmd_probe(ctx, args):
 
 def _stored_path(f, root):
     """A file path to store in a run file: relative to the workspace root (POSIX separators) when there is one,
-    so the workspace can be moved or shared; absolute otherwise (no workspace, as ae.py did). Readers resolve it
-    with edit.at_base(path, ctx["root"])."""
+    so the workspace can be moved or shared; absolute otherwise (an explicit run folder, the compatibility path).
+    Readers resolve it with edit.at_base(path, ctx["root"])."""
     f = Path(f).resolve()
     if root is not None:
         try:

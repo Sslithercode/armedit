@@ -147,6 +147,8 @@ def code_hash(task):
             if not f:
                 continue
             p = Path(f).resolve()
+            # project modules only: not the environment, not the package itself (hashed via _EPISODE_CODE), and not
+            # tool/agent configuration under the project's .claude/ (Claude Code skills and hooks)
             if project in p.parents and not ({".venv", "site-packages", "armedit", ".claude"} & set(p.parts)) and p != task.path:
                 files.add(p)
     else:

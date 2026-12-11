@@ -195,7 +195,7 @@ def build_parser():
 
 
 def main(argv=None, default_models_dir: Path | None = None) -> int:
-    """`armedit train`. `default_models_dir` (the legacy arm/train_bc.py shim, see SDP/legacy, passes its models/
+    """`armedit train`. `default_models_dir` (for a wrapper script that keeps its own models/
     folder) replaces the workspace models folder as the default output place."""
     from armedit.workspace import NoWorkspaceError, find_workspace
     a = build_parser().parse_args(argv)

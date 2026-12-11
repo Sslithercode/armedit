@@ -1,5 +1,5 @@
 """Plumbing shared by every operation: the context (task, run folder, thresholds), the rollout runner, and
-`emit`, which saves results/<command>.json and appends a log.jsonl line (moved from ae.py)."""
+`emit`, which saves results/<command>.json and appends a log.jsonl line."""
 from __future__ import annotations
 
 import json
@@ -11,8 +11,9 @@ from ..task import Task, run_dir
 
 
 class OpRefused(SystemExit):
-    """A command refused to run (a checkpoint gate, an op kind it does not handle): the same SystemExit ae.py
-    raised, so the CLI exits 1 with the same message. `result` is the refusal parsed as JSON (None if it is text)."""
+    """A command refused to run (a checkpoint gate, an op kind it does not handle): a SystemExit, so the
+    CLI exits 1 with the message (the original research CLI's message). `result` is the refusal parsed as JSON
+    (None if it is text)."""
 
     def __init__(self, code):
         super().__init__(code)
@@ -44,8 +45,8 @@ def emit(ctx, command, result, target=""):
 
 def legacy_key(task):
     """The registry key a task's runs live under in a workspace: the registry key itself, or for a classic
-    adapter file its NAME (legacy adapters such as tasks/so100_sort.py, see SDP/legacy, keep NAME "so100_sort" ->
-    "so100/sort")."""
+    adapter file its NAME, mapped to a registered key when it is one with its first '/' written '_'
+    (NAME "so100_sort" -> "so100/sort")."""
     if task.spec is not None:
         return task.ref
     from ..registry import tasks
@@ -55,8 +56,8 @@ def legacy_key(task):
 
 def context(task, workspace, run=None, argv=None):
     """task: a Task, a registry name or an adapter path. run: an explicit run folder (relative to the current
-    folder, as ae.py's --run); otherwise the workspace's run folder for the task (with no workspace, today's
-    default runs/<task NAME> under the current folder)."""
+    folder, as the compatibility --run); otherwise the workspace's run folder for the task (with no workspace,
+    runs/<task NAME> under the current folder)."""
     ws_root = workspace.root if workspace is not None else None
     t = task if isinstance(task, Task) else Task(task, workspace=ws_root)
     if run:
@@ -67,7 +68,8 @@ def context(task, workspace, run=None, argv=None):
         rd = run_dir(t)
     if (rd / "base" / "current.pt").exists():      # stacked edits (edit-accept): later commands use them
         os.environ["ARMEDIT_BASE"] = str((rd / "base" / "current.pt").resolve())
-    # root: where relative file paths stored in run files are read from (None: the current folder, as ae.py)
+    # root: where relative file paths stored in run files are read from (None: the current folder, the
+    # compatibility path)
     root = workspace.root if (workspace is not None and not run) else None
     return {"task": t, "run": rd, "root": root, "argv": list(argv or []), "t0": time.time(),
             "T": checks.thresholds(rd)}

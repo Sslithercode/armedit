@@ -29,7 +29,7 @@ DEFAULT_SEEDS = {
     "train": range(0, 40),        # state bank: fitting conditions, formulas, clusters
     "val": range(40, 50),         # state bank: checking rules
     "test": range(50, 60),        # state bank: held out, final evaluation only
-    "val_extra": range(60, 80),   # state bank top-up for val (ae.py setup --extra-val-episodes N); optional
+    "val_extra": range(60, 80),   # state bank top-up for val (armedit setup --extra-val-episodes N); optional
     "screen": range(0, 10),       # rollouts: ranking units
     "select": range(0, 20),       # rollouts: choosing an edit
     "val_rollouts": range(100, 130),   # rollouts: verifying rules and edits
@@ -85,8 +85,8 @@ class Task:
         return self.spec.make_env() if self.spec else self.mod.make_env()
 
     def load_policy(self):
-        # Accepted edits stack: `ae.py edit-accept` saves the current weights version and points
-        # ARMEDIT_BASE at it (set by ae.py for every command, inherited by rollout workers).
+        # Accepted edits stack: `armedit edit-accept` saves the current weights version and points
+        # ARMEDIT_BASE at it (set by armedit.ops.context for every command, inherited by rollout workers).
         override = os.environ.get("ARMEDIT_BASE")
         if override and Path(override).exists():
             from .policy import load_torch

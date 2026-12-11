@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE = ROOT / "tests" / "fixtures" / "ae_py_2026-12-10.py"     # byte copy of the old ae.py (also in SDP/archive)
+ARCHIVE = ROOT / "tests" / "fixtures" / "ae_py_2026-12-10.py"     # byte copy of the original research CLI
 
 
 @pytest.fixture(autouse=True)
@@ -244,7 +244,7 @@ def test_file_vectors_resolve_against_base(tmp_path, monkeypatch):
 @pytest.mark.parametrize("mode", ["workspace", "legacy"])
 def test_probe_save_direction_file_path(tmp_path, monkeypatch, mode):
     """probe --save stores the card's direction_file relative to the workspace root in a workspace (so a workspace
-    can be moved or shared); without one (explicit --run, ae.py) it stays absolute as before."""
+    can be moved or shared); without one (explicit --run, the compatibility path) it stays absolute as before."""
     import numpy as np
     import yaml
 

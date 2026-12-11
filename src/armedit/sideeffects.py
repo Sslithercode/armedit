@@ -14,7 +14,7 @@ What counts as "allowed" comes from the request:
 
 Importance shifts (how much switching a unit off hurts) are NOT side effects: an edit that changes
 behavior on purpose usually changes how much the policy depends on other units. Report them with
-`ae.py final-eval`-style checks if asked, as information.
+`armedit final-eval`-style checks if asked, as information.
 
 Caveat: lowering a weight that pushes UP the target can only move actions away from the target,
 so level 2 cannot fail for that edit type; the informative evidence is then WHERE changes land.
