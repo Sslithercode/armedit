@@ -113,6 +113,12 @@ variable); the agent never looked for such units and built new ones instead.
 - `cmd_probe` result file name: `results/shift-<layer>-<variable>-<8-hex sha1 of (scope, keep_fixed, min_r2)>.json`
   (no more silent overwrites); `--save` output gains `"saved": {"card": "<id>", "direction_file":
   "<workspace-relative path>"}`.
+- **Reuse before adding (user's rule, 2026-12-11).** `design-unit` first probes its detector condition's
+  binary situation at the unit's layer (the same single-unit AUC `probe` reports for a binary variable/condition)
+  and lists existing units with AUC ≥ `existing_detector_auc` (new key in `thresholds.yaml`, 0.95). If any exists
+  it refuses, naming the best (`"n198 already detects carry_red (AUC 0.998): gate on n198 (--gate n198)"`),
+  unless `--force-reason` is given (logged to decisions.md, like the checkpoint gates). Otherwise it builds the
+  unit as today and records `existing_detectors_checked` (best unit and AUC) in the card.
 - sensitivity `--gate U.<name>`: when the group has a new-unit card `U.<name>` (from design-unit), the dose
   curve runs with that card's add_unit op applied first and the shift gated by it (the same resolution `run`
   uses via `resolve_unit_gates`); without such a card: an error naming the available `U.` cards.
@@ -122,7 +128,9 @@ variable); the agent never looked for such units and built new ones instead.
   `keep_fixed=["c_rot-q_rot"]` and variable `grip_x`, on a state bank built by `setup`: the shift vector's
   `c_rot` and `q_rot` entries are equal within 1e-6 relative, since their difference is held fixed; without the
   expression they differ), `test_probe_results_not_overwritten`,
-  `test_probe_save_reports_files`, `test_sensitivity_gate_new_unit` (a group with a designed `U.x` card:
+  `test_probe_save_reports_files`, `test_design_unit_refuses_when_existing_detector` (condition `carry_red == 1`
+  at L1 on a bank from `setup`: refused naming an existing unit with AUC ≥ 0.95; with `--force-reason` it builds
+  and logs the decision), `test_design_unit_records_check_when_none_exists`, `test_sensitivity_gate_new_unit` (a group with a designed `U.x` card:
   `sensitivity --op shift --gate U.x` runs and records the gate), `test_sensitivity_gate_unknown_lists_cards`.
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -138,6 +146,19 @@ variable); the agent never looked for such units and built new ones instead.
 
 **Interfaces:**
 - SKILL.md "Kinds of edit" / direction-first path gains, in the skill's existing voice:
+  0. **Rule: reuse before adding.** Before adding anything new (a unit, a direction, a group member, a task),
+     check whether the network or the run already has it (a detector unit, a saved direction card, an existing
+     member or task); add new only when nothing existing does the job, and say what you checked. `design-unit`
+     enforces this for units.
+  0b. **Edit what it perceives, not what it does (user's hint, 2026-12-11) — the default FIRST approach for
+     "where / how far / which" requests** (closed-loop policies correct pushed outputs but follow a changed
+     perception or target). Not the first choice for "how strongly / when" requests (scale or bias fit those).
+     Prefer the aim/target encoding when one exists; move every redundant encoding together (tied inputs);
+     gate the shift to the situation with an existing detector unit. First find the units or direction that carry the network's *perception* of the quantity involved
+     (where it thinks the gripper or block is, which bin it is heading for, whether it is holding a block) and
+     edit that perception, so the closed loop carries the change; only push outputs directly when no perceived
+     quantity explains the behavior. Look for an existing group, card or direction that already encodes it
+     (rule 0) before probing a new one.
   1. **Gate on units the network already has.** For an edit that should apply only in one situation (per colour,
      per phase), first probe the situation's binary variable at the layer you'll shift (`probe --variable
      carry_red --layer L1`); a best single unit with AUC ≥ 0.95 is an existing detector: gate the shift on it
