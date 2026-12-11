@@ -10,11 +10,12 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
-    "torch>=2.2",
+    "torch~=2.2",                                  # compatible-release: <3 (physics/numerics behind saved edits)
     "scipy>=1.11",
     "scikit-learn>=1.3",
     "pyyaml>=6.0",
-    "mujoco>=3.1",
+    "mujoco~=3.1; python_version < '3.11'",        # mujoco 4 needs Python >= 3.11
+    "mujoco~=4.0; python_version >= '3.11'",
     "gymnasium>=0.29",
     "tomli>=2.0; python_version < '3.11'",
 ]

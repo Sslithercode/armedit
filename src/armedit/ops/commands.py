@@ -246,7 +246,11 @@ def run_op(name: str, task, workspace, /, *, run=None, argv=None, **kwargs) -> d
 
     Relative `file` paths stored in run files (plan.yaml `vector: {file: runs/...}`, cards' direction_file) are
     read from ctx["root"]: the workspace root in the workspace's run folder; with an explicit `run`, the current
-    folder, as ae.py did. The process's current folder is never changed (safe to call from threads)."""
+    folder, as ae.py did. The process's current folder is never changed.
+
+    Not thread-safe: one call at a time per process. A call sets process-global state: the ARMEDIT_BASE
+    environment variable (inherited by rollout workers), the module global behavior.ABSOLUTE, and sys.modules
+    entries for adapter files; overlapping calls on different runs could load or cache the wrong weights."""
     if name not in COMMANDS:
         raise KeyError(f"unknown command {name!r}; commands: {', '.join(COMMANDS)}")
     cmd = COMMANDS[name]

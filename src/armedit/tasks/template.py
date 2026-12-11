@@ -14,6 +14,7 @@ TEMPLATE = '''"""__TASK_NAME__: an SO-100 task you own. Edit the scene, the obse
 This file starts as a small working task: pick up one block and lift it. Check it with
     armedit tasks                       # lists so100/__TASK_NAME__
     armedit train so100/__TASK_NAME__   # copy the scripted expert into a policy (workspace models/ folder)
+    armedit setup --task so100/__TASK_NAME__   # then every command uses that policy
 """
 from __future__ import annotations
 
@@ -94,7 +95,7 @@ TASK = TaskSpec(
     outcome=lambda last_reward, terminated, truncated, info: info.get("outcome") or ("timeout" if truncated else "terminated"),
     success_return=0.5,
     seeds=dict(DEFAULT_SEEDS),
-    default_model="so100___TASK_NAME___bc.pt",
+    default_model="so100___TASK_NAME___bc.pt",   # in <workspace>/models/: what `armedit train so100/__TASK_NAME__` writes
 )
 '''
 

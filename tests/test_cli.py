@@ -105,3 +105,23 @@ def test_ae_shim_subprocess_refusal(tmp_path):
     assert p.returncode == 1, p.stderr
     err = json.loads(p.stderr.strip().splitlines()[-1])
     assert err["refused"] and err["missing_checkpoints"] == ["2_localize"]
+
+
+@pytest.mark.parametrize("entry", ["main", "legacy_main", "train"])
+def test_cli_unknown_task_is_a_clean_error(tmp_path, monkeypatch, entry):
+    """A typo in a task name exits with one line that lists the registered names, not a traceback."""
+    from armedit.cli.main import legacy_main, main
+
+    ws = tmp_path / "ws"
+    main(["init", str(ws), "--no-examples"])
+    with pytest.raises(SystemExit) as e:
+        if entry == "main":
+            main(["rulebook", "--task", "so100/sorting", "--workspace", str(ws), "--show"])
+        elif entry == "train":
+            main(["train", "so100/sorting", "--workspace", str(ws)])
+        else:
+            monkeypatch.chdir(ws)
+            legacy_main(["rulebook", "--task", "so100/sorting", "--show"])
+    msg = e.value.code
+    assert isinstance(msg, str) and "\n" not in msg, msg
+    assert msg.startswith("unknown task 'so100/sorting'") and "so100/sort" in msg.split("registered:")[1]

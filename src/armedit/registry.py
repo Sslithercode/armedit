@@ -2,12 +2,18 @@
 groups; a workspace adds `<workspace>/tasks/*.py` (a module-level `TASK: TaskSpec`, or a classic adapter file)."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import sys
 import warnings
 from importlib.metadata import entry_points
 from pathlib import Path
 
 from armedit.tasks.base import TaskSpec
+
+
+class UnknownTaskError(KeyError):
+    """No task is registered under this name; the message lists the registered names."""
 
 
 def robots() -> dict:
@@ -42,9 +48,17 @@ def _workspace_tasks(workspace: Path) -> list[tuple[Path, TaskSpec]]:
     out = []
     for f in sorted((Path(workspace) / "tasks").glob("*.py")):
         try:
-            spec = importlib.util.spec_from_file_location(f"armedit_ws_task_{f.stem}", f)
+            # registered in sys.modules while it runs (dataclasses and typing look the module up there), under a
+            # private name unique to the file's path
+            mod_name = f"_armedit_ws_task_{f.stem}_{hashlib.sha1(str(f.resolve()).encode()).hexdigest()[:10]}"
+            spec = importlib.util.spec_from_file_location(mod_name, f)
             mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
+            sys.modules[mod_name] = mod
+            try:
+                spec.loader.exec_module(mod)
+            except BaseException:
+                sys.modules.pop(mod_name, None)
+                raise
         except Exception as e:     # one broken task file must not hide every other task
             warnings.warn(f"{f}: could not be imported ({type(e).__name__}: {e}); skipping this file", stacklevel=3)
             continue
@@ -76,7 +90,7 @@ def tasks(workspace: Path | None = None) -> dict[str, TaskSpec]:
 def get_task_with_source(name: str, workspace: Path | None = None) -> tuple[TaskSpec, Path | None]:
     reg, src = tasks_with_sources(workspace)
     if name not in reg:
-        raise KeyError(f"unknown task {name!r}; registered: {', '.join(sorted(reg))}")
+        raise UnknownTaskError(f"unknown task {name!r}; registered: {', '.join(sorted(reg))}")
     return reg[name], src.get(name)
 
 

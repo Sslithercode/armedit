@@ -223,7 +223,7 @@ def cmd_probe(ctx, args):
         f.write_text(json.dumps(shift))
         card = B.load_card(gdir, args.cand) or {"id": args.cand}
         card.update(kind="direction", direction_layer=out["layer"], layer=out["layer"], variable=args.variable,
-                    scope=args.scope, direction_file=str(f.resolve()))
+                    scope=args.scope, direction_file=_stored_path(f, ctx.get("root")))
         mech = card.get("mechanism") or {}
         mech[args.member] = {"kind": "direction", "meaning": args.meaning,
                              "verified": bool(out["used_beyond_random"]),
@@ -235,6 +235,19 @@ def cmd_probe(ctx, args):
         B.write_yaml(B.card_path(gdir, args.cand), card)
         out["saved_card"] = str(B.card_path(gdir, args.cand))
     return emit(ctx, "probe", out, f"{out['layer']}-{args.variable}")
+
+
+def _stored_path(f, root):
+    """A file path to store in a run file: relative to the workspace root (POSIX separators) when there is one,
+    so the workspace can be moved or shared; absolute otherwise (no workspace, as ae.py did). Readers resolve it
+    with edit.at_base(path, ctx["root"])."""
+    f = Path(f).resolve()
+    if root is not None:
+        try:
+            return f.relative_to(Path(root).resolve()).as_posix()
+        except ValueError:          # outside the workspace (an explicit run folder elsewhere): keep it absolute
+            pass
+    return str(f)
 
 
 def cmd_regimes(ctx, args):

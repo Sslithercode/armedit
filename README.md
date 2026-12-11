@@ -45,8 +45,9 @@ armedit status --task so100/sort --workspace my-workspace --group bin_swap
 ```
 
 It prints which checkpoints passed and the next command to run (JSON). Other commands work the same way
-(`--task`, `--workspace`, then the command's own options); `armedit <command> --help` lists them, and
-`armedit rulebook --task so100/sort --show` shows the whole-network rules and gaps.
+(`--task`, `--workspace`, then the command's own options); `armedit <command> --help` lists them. The example runs hold behavior-group
+cards (`status --group ...`), not whole-network rules, so `armedit rulebook --task so100/sort --show` is empty
+until you verify rules of your own.
 
 ## Your own task and policy
 
@@ -56,7 +57,9 @@ armedit train so100/pick_lift --workspace my-workspace
 ```
 
 `new-task` writes a small working task (pick up a block and lift it) to edit; `train` copies the task's scripted
-expert into an MLP policy. See [docs/tasks.md](docs/tasks.md).
+expert into an MLP policy, saved as `my-workspace/models/so100_pick_lift_bc.pt`. Every command on
+`so100/pick_lift` (`armedit setup --task so100/pick_lift --workspace my-workspace`, and so on) then uses that
+policy. See [docs/tasks.md](docs/tasks.md).
 
 ## Where things are
 

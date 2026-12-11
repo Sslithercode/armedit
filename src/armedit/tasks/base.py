@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from importlib.resources import as_file, files
+from pathlib import Path
 from typing import Callable
 
 import gymnasium as gym
@@ -25,7 +26,8 @@ class TaskSpec:
     outcome: Callable | None
     success_return: float | None
     seeds: dict[str, range]
-    default_model: str                 # resource name under armedit/tasks/<robot>/models/
+    default_model: str                 # file name of the default policy: under armedit/tasks/<robot>/models/ for a
+                                       # built-in task, under <workspace>/models/ for a workspace task file
     hardware: dict | None = None
     policy_loader: Callable | None = None   # classic adapter files: how to load their policy
 
@@ -33,10 +35,18 @@ class TaskSpec:
     def key(self) -> str:
         return f"{self.robot}/{self.name}"
 
-    def load_default_policy(self):
+    def load_default_policy(self, models_dir: Path | None = None):
+        """The default policy: from the policy_loader if set, else `default_model` in `models_dir` (a workspace
+        task: <workspace>/models/, where `armedit train` writes) or, without one, in the package."""
         if self.policy_loader is not None:
             return self.policy_loader()
         from armedit.policy import load_torch
+        if models_dir is not None:
+            path = Path(models_dir) / self.default_model
+            if not path.is_file():
+                raise FileNotFoundError(f"no policy for {self.key} at {path}; train one first: "
+                                        f"armedit train {self.key}")
+            return load_torch(path)
         res = files(f"armedit.tasks.{self.robot}").joinpath("models", self.default_model)
         with as_file(res) as path:
             return load_torch(path)

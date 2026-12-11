@@ -208,3 +208,25 @@ def test_shim_literals_match_package(n):
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "DESCRIPTION":
             lit["DESCRIPTION"] = ast.literal_eval(node.value)
     assert lit["DESCRIPTION"] == get_task(f"so100/{n}").description
+
+
+def test_workspace_task_with_dataclass(tmp_path):
+    """A workspace task file may define dataclasses (with postponed annotations): it is importable as a module."""
+    import sys
+
+    from armedit.registry import tasks
+
+    (tmp_path / "tasks").mkdir()
+    (tmp_path / "tasks" / "dc.py").write_text(
+        "from __future__ import annotations\nimport dataclasses\nfrom dataclasses import dataclass\n"
+        "from armedit.tasks.so100.sort import SORT\n\n"
+        "@dataclass\nclass Settings:\n    lift: float = 0.1\n\n"
+        "TASK = dataclasses.replace(SORT, name='dc', description=f'lift {Settings().lift}')\n")
+    (tmp_path / "tasks" / "broken.py").write_text("raise RuntimeError('boom')\n")
+    before = set(sys.modules)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        reg = tasks(tmp_path)
+    assert "so100/dc" in reg and reg["so100/dc"].description == "lift 0.1"
+    assert [str(x.message) for x in w if "dc.py" in str(x.message)] == []
+    assert not [m for m in set(sys.modules) - before if "broken" in m]      # a failed import leaves nothing behind

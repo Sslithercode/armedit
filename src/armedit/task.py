@@ -91,7 +91,11 @@ class Task:
         if override and Path(override).exists():
             from .policy import load_torch
             return load_torch(override)
-        return self.spec.load_default_policy() if self.spec else self.mod.load_policy()
+        if self.spec is None:
+            return self.mod.load_policy()
+        # a workspace task file's policy lives in <workspace>/models/ (armedit train's default output)
+        models = self.workspace / "models" if (self.source_file is not None and self.workspace is not None) else None
+        return self.spec.load_default_policy(models)
 
     def outcome(self, last_reward, terminated, truncated, info):
         fn = self.spec.outcome if self.spec else getattr(self.mod, "outcome", None)

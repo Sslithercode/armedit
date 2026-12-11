@@ -239,3 +239,43 @@ def test_file_vectors_resolve_against_base(tmp_path, monkeypatch):
     assert np.asarray(edit.dense_vector(pol, shift))[0] == 1.0
     absolute = {**shift, "vector": {"file": str(tmp_path / "base" / "d" / "v.json")}}
     assert workflow.resolve_ops(task, [absolute], base=tmp_path / "nowhere")[0]["vector"][0] == 1.0
+
+
+@pytest.mark.parametrize("mode", ["workspace", "legacy"])
+def test_probe_save_direction_file_path(tmp_path, monkeypatch, mode):
+    """probe --save stores the card's direction_file relative to the workspace root in a workspace (so a workspace
+    can be moved or shared); without one (explicit --run, ae.py) it stays absolute as before."""
+    import numpy as np
+    import yaml
+
+    from armedit import analysis, bank
+    from armedit.edit import at_base
+    from armedit.ops import run_op
+    from armedit.workspace import init_workspace
+
+    fake = {"layer": "L1", "used_beyond_random": True, "probe": 0.9, "metric": "r2", "best_single_neuron": "n0",
+            "best_single_score": 0.5, "stored_as_direction": True, "remove_direction_score": 0.1,
+            "remove_random_direction_score": 0.8, "null_kind": "random", "states": 10,
+            "direction_spec": {"layer": "L1", "vector": [1.0, 0.0]},
+            "shift_vector": {"layer": "L1", "vector_all": [0.2, 0.1], "r2": [0.95, 0.5], "vector": [0.2, 0.0]}}
+    monkeypatch.setattr(analysis, "probe", lambda *a, **k: json.loads(json.dumps(fake)))
+    monkeypatch.setattr(bank, "load", lambda *a, **k: {"obs": np.zeros((4, 23), dtype=np.float32)})
+    kw = dict(variable="red_x", layer="L1", group="placement", member="m", cand="D.L1.test_x", save=True)
+    if mode == "workspace":
+        ws = init_workspace(tmp_path / "ws", examples=False)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        monkeypatch.chdir(elsewhere)
+        out = run_op("probe", "so100/sort", ws, **kw)
+        root = ws.root
+    else:
+        monkeypatch.chdir(tmp_path)
+        out = run_op("probe", "so100/sort", None, run="runs/so100_sort", **kw)
+        root = None
+    card = yaml.safe_load(Path(out["saved_card"]).read_text())
+    df = card["direction_file"]
+    if mode == "workspace":
+        assert df == "runs/so100/sort/groups/placement/directions/D.L1.test_x.json"
+    else:
+        assert Path(df).is_absolute()
+    assert json.loads(at_base(df, root).read_text())["vector"] == [0.2, 0.0]

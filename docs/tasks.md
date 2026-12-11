@@ -38,18 +38,25 @@ The file defines a module-level `TASK = TaskSpec(...)`. The template builds it f
 | `outcome` | Function `(last_reward, terminated, truncated, info)` returning an outcome label, or `None`. |
 | `success_return` | Episode return that counts as success, or `None`. |
 | `seeds` | `{split: range}` of episode seeds (the template uses `DEFAULT_SEEDS`). |
-| `default_model` | File name of the default policy under `armedit/tasks/<robot>/models/`. |
+| `default_model` | File name of the default policy: in `<workspace>/models/` for a task file in your workspace (the template's `so100_<name>_bc.pt` is what `armedit train` writes), in the package's `armedit/tasks/<robot>/models/` for a built-in task. |
 | `hardware` | Optional dict of real-arm settings (default `None`). |
 | `policy_loader` | Optional callable loading the policy, for classic adapter files (default `None`). |
 
 ## Train a policy for it
 
 ```
-armedit train so100/pick_lift --workspace my-workspace --out my-workspace/models/pick_lift.pt
+armedit train so100/pick_lift --workspace my-workspace
 ```
 
 `train` collects noisy demonstrations of the expert, fits an MLP and writes the `.pt` plus a `.json` with the
-settings and evaluation. Training is seeded (`--seed`), so a run can be repeated. Outputs must go in your workspace.
+settings and evaluation, by default to `my-workspace/models/so100_pick_lift_bc.pt`: the task's `default_model`,
+so every command on the task uses it from then on:
+
+```
+armedit setup --task so100/pick_lift --workspace my-workspace
+```
+
+(`--out` saves elsewhere, for example to compare settings; commands keep using `default_model`.) Training is seeded (`--seed`), so a run can be repeated. Outputs must go in your workspace.
 `armedit train --help` lists the options (`--episodes`, `--epochs`, `--hidden`, `--workers`, `--eval`).
 
 ## Add a task from a package

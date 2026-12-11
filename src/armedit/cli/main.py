@@ -10,6 +10,7 @@ import sys
 from ..ops import COMMANDS
 from ..ops.commands import option, run_op
 from ..ops.context import context, legacy_key
+from ..registry import UnknownTaskError
 from ..workspace import NoWorkspaceError, find_workspace, init_workspace
 
 LEGACY_DOC = """arm-edit-agent tools. Run `python ae.py <command> --help` for each command's options.
@@ -145,8 +146,12 @@ def main(argv=None) -> int:
         print(f"wrote {path}; it is now task {args.robot}/{args.name}")
         return 0
     cmd = COMMANDS[args.cmd]
-    _print(run_op(cmd.name, args.task, ws, argv=list(argv) if argv is not None else sys.argv[1:],
-                  **_params(cmd, args)))
+    try:
+        result = run_op(cmd.name, args.task, ws, argv=list(argv) if argv is not None else sys.argv[1:],
+                        **_params(cmd, args))
+    except UnknownTaskError as e:
+        sys.exit(str(e.args[0]))
+    _print(result)
     return 0
 
 
@@ -177,8 +182,12 @@ def legacy_main(argv=None):
     args = build_legacy_parser().parse_args(argv)
     ws = _workspace_or_none()
     cmd = COMMANDS[args.cmd]
-    _print(run_op(cmd.name, args.task, ws, run=args.run, argv=list(argv) if argv is not None else sys.argv[1:],
-                  **_params(cmd, args)))
+    try:
+        result = run_op(cmd.name, args.task, ws, run=args.run, argv=list(argv) if argv is not None else sys.argv[1:],
+                        **_params(cmd, args))
+    except UnknownTaskError as e:
+        sys.exit(str(e.args[0]))
+    _print(result)
 
 
 if __name__ == "__main__":

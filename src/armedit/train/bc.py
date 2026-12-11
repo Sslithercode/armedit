@@ -208,10 +208,10 @@ def main(argv=None, default_models_dir: Path | None = None) -> int:
         if a.workspace or (a.out is None and default_models_dir is None):
             sys.exit(str(e))
         ws = None
-    from armedit.registry import get_task
+    from armedit.registry import UnknownTaskError, get_task
     try:
         task = get_task(key, ws.root if ws else None)
-    except KeyError as e:
+    except UnknownTaskError as e:
         sys.exit(str(e.args[0]))
     if a.out:
         out = Path(a.out)

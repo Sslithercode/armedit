@@ -114,3 +114,26 @@ def test_new_task_rejects_keywords_and_reserved_names(tmp_path, name):
     with pytest.raises(ValueError, match="keyword or a reserved"):
         write_task(tmp_path, name)
     assert not (tmp_path / "tasks" / f"{name}.py").exists()
+
+
+def test_new_task_train_then_use_policy(tmp_path):
+    """The documented flow: new-task, train (default output), then a command loads the trained policy from the
+    workspace models/ folder (not from the package)."""
+    from armedit.cli.main import main
+    from armedit.policy import describe, load_torch
+    from armedit.task import Task
+
+    ws = tmp_path / "ws"
+    main(["init", str(ws), "--no-examples"])
+    main(["new-task", "demo", "--workspace", str(ws)])
+    with pytest.raises(FileNotFoundError, match="armedit train so100/demo"):
+        Task("so100/demo", workspace=ws).load_policy()
+    assert main(["train", "so100/demo", "--workspace", str(ws), "--episodes", "3", "--epochs", "1", "--workers", "1",
+                 "--eval", "1", "--hidden", "16"]) == 0
+    trained = ws / "models" / "so100_demo_bc.pt"
+    assert trained.is_file()
+    pol = Task("so100/demo", workspace=ws).load_policy()
+    assert describe(pol) == describe(load_torch(trained))
+    assert describe(pol)["layers"][1] == 16
+    sort = Task("so100/sort", workspace=ws).load_policy()       # built-in tasks still load from the package
+    assert describe(sort)["layers"] == [23, 256, 256, 6]
