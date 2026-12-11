@@ -1,21 +1,80 @@
-# SDP: editing robot-arm policies with an LLM
+# armedit
 
-Plan: `PLAN.md`.
+Understand, audit and edit small robot-arm control policies without retraining.
 
-| Folder | What it is |
+armedit finds the neurons behind a behavior of a trained policy (for example "which bin does the arm choose?"),
+checks them against random interventions, and edits the weights through them with side-effect checks and exact
+undo. Robot arms come first: the SO-100 arm in MuJoCo, with three built-in tasks (`so100/sort`, `so100/stack`,
+`so100/transport`). Any small MLP control policy from PyTorch or Stable-Baselines3 can be wrapped as a task.
+
+## Install
+
+Python 3.10 or newer. Use [uv](https://docs.astral.sh/uv/):
+
+```
+uv add "armedit[all] @ git+<repo-url>"
+```
+
+Extras: `dashboard`, `hardware` (real arm, needs Python 3.12), `mcp`, `hub`, `all`, `dev`. The core install
+(`uv add "armedit @ git+<repo-url>"`) is enough for everything on this page.
+
+## First steps
+
+```
+armedit init my-workspace        # armedit.toml, folders, and example runs you can inspect
+armedit tasks --workspace my-workspace
+```
+
+`armedit tasks` lists the registered tasks, plus any you add to the workspace:
+
+```
+so100/sort        An SO-100 robot arm picks up a block from the table and drops it into a bin by color ...
+so100/stack       An SO-100 robot arm picks up a small red block from the table and stacks it on top of a larger blue base block
+so100/transport   An SO-100 robot arm picks up a red block on its right, lifts it, carries it over a 4 cm wall ...
+```
+
+A workspace is the folder where your runs, saved edits, traces, calibration and own tasks live. Every command finds
+it from `--workspace`, `$ARMEDIT_WORKSPACE`, or the nearest `armedit.toml` above the current folder.
+
+## One worked command
+
+`armedit init` copies example runs for `so100/sort`. Ask where one behavior group (`bin_swap`) stands:
+
+```
+armedit status --task so100/sort --workspace my-workspace --group bin_swap
+```
+
+It prints which checkpoints passed and the next command to run (JSON). Other commands work the same way
+(`--task`, `--workspace`, then the command's own options); `armedit <command> --help` lists them, and
+`armedit rulebook --task so100/sort --show` shows the whole-network rules and gaps.
+
+## Your own task and policy
+
+```
+armedit new-task pick_lift --workspace my-workspace    # writes my-workspace/tasks/pick_lift.py
+armedit train so100/pick_lift --workspace my-workspace
+```
+
+`new-task` writes a small working task (pick up a block and lift it) to edit; `train` copies the task's scripted
+expert into an MLP policy. See [docs/tasks.md](docs/tasks.md).
+
+## Where things are
+
+| Path | What it is |
 | --- | --- |
-| `.claude/skills/arm-edit-agent/` | The Claude Code skill, focused on robot arms: tools plus a structured loop for finding the neurons behind a behavior of a trained robot policy (SO-100 in MuJoCo first, any small MLP policy from Stable-Baselines3 or PyTorch), checking them against random interventions, and editing weights through them with side-effect checks and exact undo. Start with its `SKILL.md`. |
-| `tasks/` | Task adapters (one file per policy + environment): `so100_sort.py`, the SO-100 arm sorting blocks by color |
-| `arm/` | The SO-100 sorting environment (`so100_sort.py`), the behavior-cloning trainer and a viewer |
-| `models/` | Trained policies (e.g. `so100_sort_bc.pt`) |
-| `runs/` | Skill outputs per task: groups, cards, rulebooks, edits, notes, logs (`runs/so100_sort/`) |
-| `studies/lunar_skill_dev/` | Where the skill's behavior-group workflow was developed and debugged on LunarLander before moving to the arm: lander adapters, runs, the original evals and pitfall stories |
-| `studies/lunar_discrete_v0/` | The first study (discrete LunarLander), its pipeline scripts and `METHODOLOGY.md` |
-| `dashboard/` | **armedit**, the local dashboard (FastAPI + browser page): start the agent on a request and follow it; original vs edited robot side by side, the neuron table, sliders with safe bands, save and verify. See `dashboard/README.md`. |
-| `sim.py`, `mujoco_menagerie/` | MuJoCo SO-100 arm driver and model |
+| `src/armedit/` | The package: the `armedit` CLI (`cli/`), operations (`ops/`), workspaces (`workspace.py`), the registry of robots and tasks (`registry.py`, entry-point groups `armedit.robots` and `armedit.tasks`), the task record (`tasks/base.py`), shared environment parts (`envs/`, `tasks/so100/parts.py`), the SO-100 robot (`robots/so100/`), the trainer (`train/`) and the packaged example runs (`examples/`). |
+| `tests/` | The package tests. |
+| `docs/` | User docs (`tasks.md`) and design notes (`docs/superpowers/`). |
+| `dashboard/`, `physical/`, `arm/`, `tasks/` | The original research code: the local dashboard, the real-arm runner, the sorting environment and the task adapters. They still work (through thin shims onto the package) until plan 3 moves them in. |
+| `.claude/skills/arm-edit-agent/` | The Claude Code skill, which drives the same operations. |
 
-Setup: `uv sync` (Python 3.12, pinned in `.python-version` and `pyproject.toml` because the LeRobot hardware
-commands need 3.12; exact versions in `uv.lock`). Add packages with `uv add`, not pip. box2d builds with
-`swig` through `[tool.uv.extra-build-dependencies]`; it is only needed for the LunarLander studies.
-Use the skill from Claude Code in this folder, e.g. "which neurons decide which bin a block goes to?" or
-"place blocks 3 cm toward the corner of their bin".
+## Status
+
+This is the foundation (plan 1 of 4): installable package, workspaces, registry, CLI, training and the task template.
+
+- Plan 2: an MCP server, the Claude skill on top of the package, and standardized agent traces.
+- Plan 3: the dashboard and `armedit.hardware` (the real-arm runner) move into the package.
+- Plan 4: CI, license file and full docs.
+
+The design is in `docs/superpowers/specs/2026-12-10-armedit-library-design.md`. The package is licensed Apache-2.0 (license
+file arrives with plan 4).
