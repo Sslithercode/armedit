@@ -7,6 +7,7 @@ logs, group steps keep their checkpoint gate.
 import argparse
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE = ROOT / "SDP" / "archive" / "ae_py_2026-12-10.py"
+ARCHIVE = ROOT / "tests" / "fixtures" / "ae_py_2026-12-10.py"     # byte copy of the old ae.py (also in SDP/archive)
 
 
 @pytest.fixture(autouse=True)
@@ -32,10 +33,8 @@ class _Captured(Exception):
 
 def old_parser():
     """The archived ae.py builds its parser inside main() and parses at the end: load the archive by path and
-    intercept ArgumentParser.parse_args, so the finished parser is captured and no command runs.
-    SDP/ is git-ignored: on a clone without the archive the comparison cannot run."""
-    if not ARCHIVE.is_file():
-        pytest.skip(f"{ARCHIVE} (the archived ae.py, git-ignored under SDP/) is not present")
+    intercept ArgumentParser.parse_args, so the finished parser is captured and no command runs."""
+    assert ARCHIVE.is_file(), f"missing test fixture {ARCHIVE} (byte copy of the old ae.py)"
     spec = importlib.util.spec_from_file_location("ae_archive_2026_12_10", ARCHIVE)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -114,6 +113,30 @@ def test_run_op_returns_and_logs(tmp_path):
     assert saved == out
 
 
+def test_legacy_parser_has_the_old_subcommands():
+    from armedit.cli.main import build_legacy_parser
+
+    assert list(_subparsers(build_legacy_parser())[0]) == list(_subparsers(old_parser())[0])
+
+
+def test_run_op_resolves_workspace_paths_without_chdir(tmp_path, monkeypatch):
+    """The example plan.yaml names its direction file workspace-relative (runs/so100/sort/...): run_op in workspace
+    mode resolves it against the workspace root from any current folder, and never changes the current folder."""
+    from armedit.ops import run_op
+    from armedit.workspace import init_workspace
+
+    ws = init_workspace(tmp_path / "ws")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    seen = []
+    real_chdir = os.chdir
+    monkeypatch.setattr(os, "chdir", lambda p: (seen.append(p), real_chdir(p)))
+    out = run_op("plan-check", "so100/sort", ws, group="release_height", name="lower_release", approved_by="assumed")
+    assert out["passed"], out
+    assert os.getcwd() == str(elsewhere) and seen == []
+
+
 def test_run_op_rejects_unknown_params(tmp_path):
     from armedit.ops import run_op
     from armedit.workspace import init_workspace
@@ -146,11 +169,12 @@ def test_group_step_refuses_before_prerequisite(tmp_path):
     want = {"refused": True, "missing_checkpoints": ["2b_subsets"],
             "what_they_are": {"2b_subsets": "split into subsets (subsets)"},
             "how": "pass them first, or re-run with --force-reason '<why>' (logged to decisions.md)"}
-    if ARCHIVE.is_file():      # today's refusal, from the archived ae.py on the same run folder (SDP/ is git-ignored)
-        old = subprocess.run([sys.executable, str(ARCHIVE), "sensitivity", "--task", "so100/sort", "--run", str(rd),
-                              "--group", "fresh", "--cand", "L2.n5"], capture_output=True, text=True, cwd=ROOT)
-        assert old.returncode == 1, old.stderr
-        assert json.loads(old.stderr.strip().splitlines()[-1]) == want
+    # today's refusal, from the old ae.py (test fixture) on the same run folder
+    assert ARCHIVE.is_file(), f"missing test fixture {ARCHIVE}"
+    old = subprocess.run([sys.executable, str(ARCHIVE), "sensitivity", "--task", "so100/sort", "--run", str(rd),
+                          "--group", "fresh", "--cand", "L2.n5"], capture_output=True, text=True, cwd=ROOT)
+    assert old.returncode == 1, old.stderr
+    assert json.loads(old.stderr.strip().splitlines()[-1]) == want
 
     with pytest.raises(OpRefused) as e:
         run_op("sensitivity", "so100/sort", ws, group="fresh", cand="L2.n5")
@@ -186,3 +210,32 @@ def test_versioned_yaml_files(tmp_path):
         assert d == {"schema_version": 1, "armedit_version": __version__, "passed": True}
     B.write_yaml(tmp_path / "group.yaml", {"name": "g"})
     assert yaml.safe_load((tmp_path / "group.yaml").read_text()) == {"name": "g"}
+
+
+def test_file_vectors_resolve_against_base(tmp_path, monkeypatch):
+    """Stored relative `file` paths: against `base` when given, else against the current folder (as before)."""
+    import numpy as np
+
+    from armedit import edit, workflow
+    from armedit.task import Task
+
+    task = Task("so100/sort")
+    pol = task.load_policy()
+    n = pol.layers[0].in_features
+    (tmp_path / "base" / "d").mkdir(parents=True)
+    (tmp_path / "base" / "d" / "v.json").write_text(json.dumps({"layer": "input", "vector": [1.0] + [0.0] * (n - 1)}))
+    shift = {"op": "shift", "layer": "input", "vector": {"file": "d/v.json"}, "amount": 0.1}
+    add = {"op": "add_unit", "name": "u", "layer": "L1", "detector": {"terms": {"n0": 1.0}},
+           "action": {"shift": {"vector": {"file": "d/v.json"}}}}
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        workflow.resolve_ops(task, [shift])
+    assert workflow.resolve_ops(task, [shift], base=tmp_path / "base")[0]["vector"][0] == 1.0
+    assert edit.dense_vector(pol, shift, base=tmp_path / "base")[0] == 1.0
+    with pytest.raises(SystemExit, match="layer 'input'"):      # read from base, then its layer checked
+        workflow.resolve_add_unit(task, add, base=tmp_path / "base")
+    monkeypatch.chdir(tmp_path / "base")                         # no base: today's current-folder behaviour
+    assert workflow.resolve_ops(task, [shift])[0]["vector"][0] == 1.0
+    assert np.asarray(edit.dense_vector(pol, shift))[0] == 1.0
+    absolute = {**shift, "vector": {"file": str(tmp_path / "base" / "d" / "v.json")}}
+    assert workflow.resolve_ops(task, [absolute], base=tmp_path / "nowhere")[0]["vector"][0] == 1.0

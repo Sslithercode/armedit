@@ -259,9 +259,9 @@ def cmd_run(ctx, args):
     task, rd = ctx["task"], ctx["run"]
     r = runner(ctx, args.group)
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8")) if Path(args.spec).exists() else json.loads(args.spec)
-    spec = workflow.resolve_spec(task, r.base, spec)
+    spec = workflow.resolve_spec(task, r.base, spec, ctx["root"])
     edit_ops = workflow.resolve_ops(task, json.loads(Path(args.edit).read_text(encoding="utf-8")) if Path(args.edit).exists()
-                                    else json.loads(args.edit), rd) if args.edit else None
+                                    else json.loads(args.edit), rd, ctx["root"]) if args.edit else None
     added = [o for o in spec if o.get("op") == "add_unit"]       # add_unit is a weight edit: applied after --edit
     if added:
         spec = [o for o in spec if o.get("op") != "add_unit"]

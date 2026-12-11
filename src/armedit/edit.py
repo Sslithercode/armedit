@@ -154,12 +154,20 @@ def unit_activity(policy, acts, name):
     return sum(s * a[:, i] for i, s in zip(u["units"], u["signs"]))
 
 
-def _layer_vector(policy, layer, v, what="shift vector"):
+def at_base(path, base=None):
+    """A stored file path: relative paths are read from `base` when given (the workspace root), else from the
+    current folder."""
+    p = Path(path)
+    return p if base is None or p.is_absolute() else Path(base) / p
+
+
+def _layer_vector(policy, layer, v, what="shift vector", base=None):
     """A direction of `layer` as a dense array over its current units: list, {index/nK/U.name: coef} or
-    {"file": ...}. A vector over the layer's original units (before add_unit) is padded with zeros."""
+    {"file": ...} (relative to `base`, see at_base). A vector over the layer's original units (before add_unit)
+    is padded with zeros."""
     n, n0 = width(policy, layer), base_width(policy, layer)
     if isinstance(v, dict) and "file" in v:
-        spec = json.loads(Path(v["file"]).read_text())
+        spec = json.loads(at_base(v["file"], base).read_text())
         if isinstance(spec, dict) and spec.get("layer") not in (None, layer):
             raise ValueError(f"the {what} comes from layer {spec['layer']!r} ({v['file']}), not {layer}: it must be a "
                              f"direction of {layer} itself (probe the quantity with --layer {layer})"
@@ -183,9 +191,9 @@ def _layer_vector(policy, layer, v, what="shift vector"):
     return v
 
 
-def dense_vector(policy, op):
+def dense_vector(policy, op, base=None):
     """The op's vector as a dense array over the layer's units (accepts list, {index: coef}, or file)."""
-    return _layer_vector(policy, op["layer"], op["vector"])
+    return _layer_vector(policy, op["layer"], op["vector"], base=base)
 
 
 def unit_action(policy, op):

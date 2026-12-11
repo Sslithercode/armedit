@@ -204,8 +204,8 @@ def _ukey(task, layer, key):
     return str(_unit_index(task, layer, key))
 
 
-def _file_vector(path, layer, what):
-    spec = json.loads(Path(path).read_text())
+def _file_vector(path, layer, what, base=None):
+    spec = json.loads(edit.at_base(path, base).read_text())
     if isinstance(spec, dict) and spec.get("layer") not in (None, layer):
         raise SystemExit(f"the {what} in {path} is a direction of layer {spec['layer']!r}, but the new unit is in "
                          f"{layer}: a shift action moves a direction of the new unit's OWN layer. "
@@ -215,7 +215,7 @@ def _file_vector(path, layer, what):
     return [float(x) for x in (spec["vector"] if isinstance(spec, dict) else spec)]
 
 
-def resolve_add_unit(task, o):
+def resolve_add_unit(task, o, base=None):
     """An add_unit op with names turned into indices: detector terms and gate (INPUTS names for L1, "nK" for
     hidden layers, "U.<name>" kept), push outputs (ACTIONS names), shift vector ({"file"} inlined, so results
     cache by content; {"nK": coef} keys)."""
@@ -246,7 +246,7 @@ def resolve_add_unit(task, o):
         sh = dict(sh) if isinstance(sh, dict) and "vector" in sh else {"vector": sh}
         v = sh["vector"]
         if isinstance(v, dict) and "file" in v:
-            v = _file_vector(v["file"], L, "shift vector")
+            v = _file_vector(v["file"], L, "shift vector", base)
         elif isinstance(v, dict):
             v = {_ukey(task, L, k): float(c) for k, c in v.items()}
         else:
@@ -310,14 +310,15 @@ def input_card(task, cid, run=None):
             "input_index": i}
 
 
-def resolve_ops(task, ops, run=None):
+def resolve_ops(task, ops, run=None, base=None):
     """Edit ops may name outputs ("Jaw"), inputs ("holding") and units ("n12"), or index them.
-    Unknown names fail here, with the list. `run`: the run directory (flip_input checks the input in its state bank)."""
+    Unknown names fail here, with the list. `run`: the run directory (flip_input checks the input in its state bank).
+    `base`: the folder relative `file` paths are read from (the workspace root; None: the current folder)."""
     out = []
     for o in ops or []:
         o = dict(o)
         if o.get("op") == "add_unit":
-            out.append(resolve_add_unit(task, o))
+            out.append(resolve_add_unit(task, o, base))
             continue
         if o.get("op") == "flip_input":
             out.append(resolve_flip_input(task, o, run))
@@ -329,7 +330,7 @@ def resolve_ops(task, ops, run=None):
         if o.get("op") in ("shift", "bias"):
             if isinstance(o.get("vector"), dict) and "file" in o["vector"]:
                 # inline the file's numbers: results are cached by the op's content, not by a file name
-                spec = json.loads(Path(o["vector"]["file"]).read_text())
+                spec = json.loads(edit.at_base(o["vector"]["file"], base).read_text())
                 o["vector"] = [float(x) for x in (spec["vector"] if isinstance(spec, dict) else spec)]
             if o.get("gate") is not None:
                 o["gate"] = _gate_key(task, o["layer"], o["gate"])
@@ -375,7 +376,7 @@ def resolve_unit_gates(policy, spec, edit_ops):
     return out
 
 
-def resolve_spec(task, policy, spec):
+def resolve_spec(task, policy, spec, base=None):
     """Intervention specs for `run`: the same vector forms as edit ops ({"file": ...}, {"name or nK": coef},
     a list), named gates and named units, turned into plain numbers (also so results cache by content)."""
     out = []
@@ -383,14 +384,14 @@ def resolve_spec(task, policy, spec):
         o = dict(o)
         if o.get("op") == "add_unit":
             # an edit, not an activity intervention: `run` moves it to the edit ops (names resolved the same way)
-            out.append(resolve_add_unit(task, o))
+            out.append(resolve_add_unit(task, o, base))
             continue
         if o.get("op") == "flip_input":
             raise SystemExit("flip_input is a weight edit: pass it with `run --edit`, not in --spec")
         L = o.get("layer")
         if isinstance(o.get("vector"), dict):
             n = policy.layers[edit._k_reading(policy, L)].in_features
-            o["vector"] = edit.dense_vector(policy, {**o, "vector": o["vector"]}).tolist() if "file" in o["vector"] else \
+            o["vector"] = edit.dense_vector(policy, {**o, "vector": o["vector"]}, base).tolist() if "file" in o["vector"] else \
                 edit.dense_vector(policy, {**o, "vector": {str(_unit_index(task, L, k)): v for k, v in o["vector"].items()}}).tolist()
             assert len(o["vector"]) == n
         if o.get("gate") is not None:
@@ -1013,9 +1014,9 @@ def verdict(ctx, args):
 
 # ---------------------------------------------------------------- step 4
 
-def _direction(card):
+def _direction(card, base=None):
     """A direction card's saved direction (from `probe --save`): layer, unit vector, mean, per-unit shift."""
-    spec = json.loads(Path(card["direction_file"]).read_text())
+    spec = json.loads(edit.at_base(card["direction_file"], base).read_text())
     v = np.asarray(spec["vector"], float)
     return spec["layer"], v / (np.linalg.norm(v) + 1e-12), np.asarray(spec.get("mean", np.zeros_like(v)), float), v
 
@@ -1058,7 +1059,7 @@ def _referenced_units(op):
     return [k for k in keys if isinstance(k, str) and k.startswith("U.")]
 
 
-def unit_ops(gdir, task, pol, op, amount=None, prereq_amount=None, _seen=None):
+def unit_ops(gdir, task, pol, op, amount=None, prereq_amount=None, _seen=None, base=None):
     """The resolved ops that add a new unit: first every U.<name> its detector reads that the policy doesn't
     already have (from their cards, at their own default amount, or `prereq_amount`), then the unit itself
     (at its default amount, or `amount`)."""
@@ -1072,8 +1073,8 @@ def unit_ops(gdir, task, pol, op, amount=None, prereq_amount=None, _seen=None):
             raise SystemExit(f"the detector reads {k}, which is neither in the policy nor a new-unit card of this group "
                              f"(design it first: design-unit --name {k[2:]} ... --save)")
         _seen.add(k)
-        out += unit_ops(gdir, task, pol, c["op"], prereq_amount, prereq_amount, _seen)
-    own = resolve_add_unit(task, op)
+        out += unit_ops(gdir, task, pol, c["op"], prereq_amount, prereq_amount, _seen, base)
+    own = resolve_add_unit(task, op, base)
     if amount is not None:
         own["amount"] = float(amount)
     return out + [own]
@@ -1115,7 +1116,7 @@ def _unit_design(ctx, pol, gdir, op, intended, split, allow_test=False):
     """The design check of one new unit on one state split: numbers + pass/fail (thresholds unit_min_mcc,
     unit_max_off_target)."""
     T = ctx["T"]
-    ops = unit_ops(gdir, ctx["task"], pol, op)
+    ops = unit_ops(gdir, ctx["task"], pol, op, base=ctx.get("root"))
     obs = bank.load(ctx["run"], split, allow_test=allow_test)["obs"]
     nums, _ = unit_numbers(ctx["task"], pol, ops, obs, intended)
     failed = []
@@ -1142,7 +1143,7 @@ def design_unit(ctx, args):
     cid = f"U.{name}"
     if edit.find_added(pol, name)[1] is not None:
         raise SystemExit(f"{cid} is already part of the policy (an accepted edit); choose another name")
-    ops = unit_ops(gdir, task, pol, spec)
+    ops = unit_ops(gdir, task, pol, spec, base=ctx.get("root"))
     own = ops[-1]
     L, below = own["layer"], _below_name(own["layer"])
     # structural: the detector reads only the layer below (a term or gate that doesn't resolve there fails),
@@ -1287,7 +1288,7 @@ def coupling(ctx, args):
     base = r.stats(s)
     if _is_input(card):
         # the input flipped (amount 1: read as 1 - x) everywhere; null = each other 0/1 input flipped the same way
-        flip = resolve_ops(task, [{"op": "flip_input", "input": card["input"], "amount": 1.0}], ctx["run"])
+        flip = resolve_ops(task, [{"op": "flip_input", "input": card["input"], "amount": 1.0}], ctx["run"], ctx.get("root"))
         others = [i for i in binary_inputs(task, ctx["run"]) if i != flip[0]["input"]]
         rand_ops = [[{**flip[0], "input": i}] for i in others]
         st = r.many_edits(s, [flip] + rand_ops)
@@ -1298,7 +1299,7 @@ def coupling(ctx, args):
             raise SystemExit(f"{args.cand} has no add_unit op: run design-unit --name {args.cand[2:]} ... --save first")
         # the unit added at its default amount everywhere; null = the same detector with random action vectors
         # of the same norm (push: over the outputs; shift: a random direction of the unit's layer)
-        ops = unit_ops(gdir, task, pol, card["op"])
+        ops = unit_ops(gdir, task, pol, card["op"], base=ctx.get("root"))
         own, pre = ops[-1], ops[:-1]
         kind, vec = edit.unit_action(edit.apply(pol, pre)[0], own)
         if float(own.get("amount", 0)) == 0 or not np.linalg.norm(vec) > 0:
@@ -1314,7 +1315,7 @@ def coupling(ctx, args):
         fires_u = unit_s(pol, ops, train) > 0.5
     elif _is_direction(card):
         # a direction: remove it (mean-ablate along it) everywhere; null = random directions of the same layer
-        layer, u, mu, _ = _direction(card)
+        layer, u, mu, _ = _direction(card, ctx.get("root"))
 
         def rm(vec):
             return [{"layer": layer, "op": "remove", "vector": [float(x) for x in vec], "mean": [float(x) for x in mu]}]
@@ -1498,17 +1499,17 @@ def sensitivity(ctx, args):
         if kind == "bias":
             return [{"op": "bias", "layer": layer, "unit": int(u), "delta": float(v)} for u in units]
         if kind == "add_unit":
-            ops = unit_ops(gdir, task, pol, card["op"], amount=v)
+            ops = unit_ops(gdir, task, pol, card["op"], amount=v, base=ctx.get("root"))
             ops[-1]["card"] = args.cand
             return ops
         if kind == "flip_input":
             return resolve_ops(task, [{"op": "flip_input", "input": card["input"], "amount": float(v),
-                                       "card": args.cand}], ctx["run"])
+                                       "card": args.cand}], ctx["run"], ctx.get("root"))
         op = {"op": "shift", "layer": layer, "vector": {"file": card["direction_file"]},
               "amount": float(v), "gate": gate, "card": args.cand}
         if gate_norm is not None:
             op["gate_norm"] = gate_norm
-        return resolve_ops(task, [op], ctx["run"])
+        return resolve_ops(task, [op], ctx["run"], ctx.get("root"))
 
     def usable_threshold(mn):
         if _is_direction(card) or _is_new_unit(card) or is_inp:
@@ -1653,7 +1654,7 @@ def group_rulebook(ctx, args):
             spec = []
             for c in dver:
                 if c["direction_layer"] == L:
-                    _, u, mu, _ = _direction(c)
+                    _, u, mu, _ = _direction(c, ctx.get("root"))
                     op = {"layer": L, "op": "remove", "vector": [float(x) for x in u], "mean": [float(x) for x in mu]}
                     if sc:
                         op["when"] = sc
@@ -1829,7 +1830,7 @@ def group_final_eval(ctx, args):
 def _direction_held_out(ctx, pol, card, mech):
     """A direction card's held-out check: the same probe (fit on train, frozen settings) scored on the test
     states: is the variable still readable from the layer, and is the direction still used beyond random?"""
-    spec = json.loads(Path(card["direction_file"]).read_text())
+    spec = json.loads(edit.at_base(card["direction_file"], ctx.get("root")).read_text())
     task = ctx["task"]
     res = analysis.probe(pol, bank.load(ctx["run"], "train")["obs"], bank.load(ctx["run"], "test", allow_test=True)["obs"],
                          task.variables, card["direction_layer"], card["variable"], scope=card.get("scope"),
@@ -1978,14 +1979,14 @@ def _curve_redefines(card, op):
     return list(c.get("redefines") or []), row
 
 
-def _unit_op_ok(task, card, op):
+def _unit_op_ok(task, card, op, base=None):
     """An add_unit op in a plan: the same detector and action as its card (design-unit checked that one), and an
     amount inside the card's add_unit safe range. Amount 0 (a pure detector that other units read) is always in."""
     def same(o):
         return {k: o.get(k) for k in ("layer", "name", "detector", "action")}
     if not card.get("op"):
         return False, "the card has no add_unit op (design-unit --save)"
-    want = resolve_add_unit(task, {**card["op"], "op": "add_unit", "name": card["id"][2:]})
+    want = resolve_add_unit(task, {**card["op"], "op": "add_unit", "name": card["id"][2:]}, base)
     if json.dumps(same(want), sort_keys=True) != json.dumps(same(op), sort_keys=True):
         return False, "the op's layer/name/detector/action differ from the card's op (the one design-unit checked)"
     if float(op.get("amount", 1.0)) == 0.0:
@@ -2011,7 +2012,7 @@ def plan_check(ctx, args):
     req, plan = B.read_yaml(d / "request.yaml"), B.read_yaml(d / "plan.yaml")
     if not plan:
         raise SystemExit(f"write {d / 'plan.yaml'}: ops, cards (ids the ops come from), prediction {{name: rel change}}")
-    ops = resolve_ops(task, plan["ops"], ctx["run"])
+    ops = resolve_ops(task, plan["ops"], ctx["run"], ctx.get("root"))
     cs = {c["id"]: c for c in B.cards(gdir)}
     redef = request_redefines(req)
     checks = {}
@@ -2024,7 +2025,7 @@ def plan_check(ctx, args):
                                         "flip_input ops)", False)
             continue
         if o["op"] == "add_unit":
-            ok, sr = _unit_op_ok(task, cs[owner], o)
+            ok, sr = _unit_op_ok(task, cs[owner], o, ctx.get("root"))
         else:
             ok, sr = _in_range(cs[owner], o)
         v = o.get(VALUE_KEY[o["op"]], 1.0)
@@ -2151,7 +2152,7 @@ def edit_check(ctx, args):
     gdir, g, r = open_group(ctx, args.group, ["7_plan"], args.force_reason)
     d = gdir / "edits" / args.name
     req, plan = B.read_yaml(d / "request.yaml"), B.read_yaml(d / "plan.yaml")
-    ops = resolve_ops(task, plan["ops"], ctx["run"])
+    ops = resolve_ops(task, plan["ops"], ctx["run"], ctx.get("root"))
     pol = r.base
     s = seeds(ctx, "val_rollouts")
     nm = names(g)

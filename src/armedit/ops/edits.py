@@ -94,7 +94,7 @@ def cmd_edit_check(ctx, args):
     task, rd, T = ctx["task"], ctx["run"], ctx["T"]
     r = runner(ctx)
     t, metric = _target(ctx, args)
-    ops = workflow.resolve_ops(task, raw_ops, rd)
+    ops = workflow.resolve_ops(task, raw_ops, rd, ctx["root"])
     s = seeds(ctx, "val_rollouts")
     base, new = r.stats(s), r.stats(s, None, ops)
     change = _change(new, base, metric, args.direction)

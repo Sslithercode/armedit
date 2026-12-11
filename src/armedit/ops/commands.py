@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
 
@@ -239,32 +238,23 @@ def make_args(cmd: Command, kwargs: dict) -> SimpleNamespace:
     return SimpleNamespace(**vals)
 
 
-FILE_PARAMS = ("spec", "ops", "edit")     # JSON-or-file parameters: a file is named relative to the caller's folder
-
-
 def run_op(name: str, task, workspace, /, *, run=None, argv=None, **kwargs) -> dict:
     """Run one command and return its result. `task`: registry name ("so100/sort") or adapter path. The run folder
     is the workspace's (runs/<robot>/<task>) unless `run` names one; stacked edits (base/current.pt) set
     ARMEDIT_BASE for the call. The result is saved to results/<cmd>[-target].json and logged to log.jsonl as ae.py
     did. A refusal (checkpoint gate and similar) raises OpRefused, a SystemExit carrying ae.py's message.
 
-    In the workspace's run folder the command runs from the workspace root, so paths stored in run files
-    (plan.yaml `vector: {file: runs/...}`) are workspace-relative; with an explicit `run` it runs from the current
-    folder, as ae.py did."""
+    Relative `file` paths stored in run files (plan.yaml `vector: {file: runs/...}`, cards' direction_file) are
+    read from ctx["root"]: the workspace root in the workspace's run folder; with an explicit `run`, the current
+    folder, as ae.py did. The process's current folder is never changed (safe to call from threads)."""
     if name not in COMMANDS:
         raise KeyError(f"unknown command {name!r}; commands: {', '.join(COMMANDS)}")
     cmd = COMMANDS[name]
     args = make_args(cmd, kwargs)
-    for k in FILE_PARAMS:
-        v = getattr(args, k, None)
-        if isinstance(v, str) and Path(v).exists():
-            setattr(args, k, str(Path(v).resolve()))
-    saved_base, saved_cwd = os.environ.get("ARMEDIT_BASE"), os.getcwd()
+    saved_base = os.environ.get("ARMEDIT_BASE")
     ctx = None
     try:
         ctx = context(task, workspace, run, argv if argv is not None else default_argv(name, task, kwargs))
-        if run is None and workspace is not None:
-            os.chdir(workspace.root)
         return cmd.fn(ctx, args)
     except OpRefused:
         raise
@@ -273,7 +263,6 @@ def run_op(name: str, task, workspace, /, *, run=None, argv=None, **kwargs) -> d
             raise
         raise OpRefused(e.code) from None
     finally:
-        os.chdir(saved_cwd)
         if ctx is not None and "runner" in ctx:
             ctx["runner"].close()
             ctx["runner"].db.close()

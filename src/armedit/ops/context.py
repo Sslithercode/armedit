@@ -66,7 +66,10 @@ def context(task, workspace, run=None, argv=None):
         rd = run_dir(t)
     if (rd / "base" / "current.pt").exists():      # stacked edits (edit-accept): later commands use them
         os.environ["ARMEDIT_BASE"] = str((rd / "base" / "current.pt").resolve())
-    return {"task": t, "run": rd, "argv": list(argv or []), "t0": time.time(), "T": checks.thresholds(rd)}
+    # root: where relative file paths stored in run files are read from (None: the current folder, as ae.py)
+    root = workspace.root if (workspace is not None and not run) else None
+    return {"task": t, "run": rd, "root": root, "argv": list(argv or []), "t0": time.time(),
+            "T": checks.thresholds(rd)}
 
 
 def runner(ctx, group=None):
