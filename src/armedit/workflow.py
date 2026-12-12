@@ -1425,12 +1425,16 @@ def _pure_detector(gdir, task, pol, card, base=None):
     return not np.linalg.norm(vec) > 0
 
 
+def _op_hash(op):
+    import hashlib
+    return hashlib.sha1(json.dumps(op, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
 def _not_applicable(card):
-    """The reason coupling / sensitivity don't apply to this card (a pure detector whose coupling recorded it and
-    whose default amount is still the one coupling saw), or None."""
+    """The reason coupling / sensitivity don't apply to this card (a pure detector whose coupling recorded it, with
+    the card's add_unit op unchanged since: same op hash), or None."""
     cp = card.get("coupling") or {}
-    if cp.get("not_applicable") and _is_new_unit(card) and \
-            float((card.get("op") or {}).get("amount", 1.0)) == float(cp.get("at_amount", 0.0)):
+    if cp.get("not_applicable") and _is_new_unit(card) and cp.get("op_hash") == _op_hash(card.get("op")):
         return cp["not_applicable"]
     return None
 
@@ -1446,7 +1450,8 @@ def coupling(ctx, args):
     pol = r.base
     if _is_new_unit(card) and card.get("op") and _pure_detector(gdir, task, pol, card, ctx.get("root")):
         # amount 0 (or no action): the unit only detects (other ops gate on it); adding it changes nothing downstream
-        out = {"cand": args.cand, "not_applicable": PURE_DETECTOR, "at_amount": float(card["op"].get("amount", 1.0))}
+        out = {"cand": args.cand, "not_applicable": PURE_DETECTOR, "at_amount": float(card["op"].get("amount", 1.0)),
+               "op_hash": _op_hash(card["op"])}
         B.save_card(gdir, args.cand, "coupling", out, policy_hash(pol))
         _record_cards(gdir, g)
         return out
@@ -2046,14 +2051,26 @@ def group_final_eval(ctx, args):
     import hashlib
     version = f"{policy_hash(r.base)}:{hashlib.sha1((gdir / 'group.yaml').read_bytes()).hexdigest()[:8]}"
     prev = (st.get("final_evals") or {}).get(version)
-    # after a final-eval of this version, only cards (and members) with no held-out result yet are evaluated: each card
-    # gets exactly one held-out evaluation, and the ones already evaluated are never re-run
-    todo = [(c, mn, mech) for c in B.cards(gdir) for mn, mech in (c.get("mechanism") or {}).items()
-            if mech.get("verified") and not (prev is not None and mn in (c.get("held_out") or {}))]
+    # the ledger (status.yaml final_evals[version]): every "<card>:<member>" evaluated for this version and the hash
+    # of what was evaluated. After a final-eval of this version only pairs not in it are evaluated: each card gets
+    # exactly one held-out evaluation, and the ones already evaluated are never re-run (even when the card file was
+    # deleted and re-made, or changed since: that is reported, the result stands for the earlier version)
+    cards = B.cards(gdir)
+    if prev is not None and "evaluated" not in prev:      # a ledger written before the list: the cards' held_out
+        prev = {**prev, "evaluated": sorted(f"{c['id']}:{mn}" for c in cards for mn in (c.get("held_out") or {}))}
+    done = set((prev or {}).get("evaluated") or [])
+    hashes = dict((prev or {}).get("hashes") or {})
+    changed = [{"cand": c["id"], "member": mn, "note": CHANGED_AFTER_HELD_OUT}
+               for c in cards for mn, mech in (c.get("mechanism") or {}).items()
+               if f"{c['id']}:{mn}" in done and f"{c['id']}:{mn}" in hashes
+               and hashes[f"{c['id']}:{mn}"] != _held_out_hash(c, mn)]
+    todo = [(c, mn, mech) for c in cards for mn, mech in (c.get("mechanism") or {}).items()
+            if mech.get("verified") and f"{c['id']}:{mn}" not in done]
     if prev is not None and not todo:
         raise SystemExit(json.dumps({"refused": True, "why": "final-eval already ran for this group version and every "
                                      "verified card has its held-out result; the held-out result stands. Extend the "
-                                     "group to make a new version."}))
+                                     "group to make a new version.",
+                                     **({"changed_after_held_out": changed} if changed else {})}))
     rows = []
     for c, mn, mech in todo:
         if _is_new_unit(c):
@@ -2064,14 +2081,14 @@ def group_final_eval(ctx, args):
                     "val": {k: ((mech.get("checks") or {}).get("val") or {}).get(k) for k in keys},
                     "how": "the design check (detector vs the intended condition) on the test states; no rollouts"}
             card = B.load_card(gdir, c["id"])
-            card.setdefault("held_out", {})[mn] = nums
+            card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn)}
             B.write_yaml(B.card_path(gdir, c["id"]), card)
             rows.append({"cand": c["id"], "member": mn, **nums})
             continue
         if _is_direction(c):
             nums = _direction_held_out(ctx, r.base, c, mech)
             card = B.load_card(gdir, c["id"])
-            card.setdefault("held_out", {})[mn] = nums
+            card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn)}
             B.write_yaml(B.card_path(gdir, c["id"]), card)
             rows.append({"cand": c["id"], "member": mn, **nums})
             continue
@@ -2088,15 +2105,20 @@ def group_final_eval(ctx, args):
             res = set_type(ctx, ns, test=True)
         card = B.load_card(gdir, c["id"])
         nums = _held_out_numbers(res, mech.get("checks") or {})
-        card.setdefault("held_out", {})[mn] = nums
+        card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn)}
         B.write_yaml(B.card_path(gdir, c["id"]), card)
         rows.append({"cand": c["id"], "member": mn, **nums})
     st = B.status(gdir)
     n_pass, n_of = sum(x["passed"] for x in rows), len(rows)
+    new = [f"{c['id']}:{mn}" for c, mn, _ in todo]
+    new_hashes = {f"{c['id']}:{mn}": _held_out_hash(c, mn) for c, mn, _ in todo}
     if prev is None:
-        st.setdefault("final_evals", {})[version] = {"passed": n_pass, "of": n_of}
+        st.setdefault("final_evals", {})[version] = {"passed": n_pass, "of": n_of, "evaluated": new,
+                                                     "hashes": new_hashes}
     else:            # cards added after this version's final-eval: added to its totals, listed as later
         st["final_evals"][version] = {**prev, "passed": prev["passed"] + n_pass, "of": prev["of"] + n_of,
+                                      "evaluated": list(prev["evaluated"]) + new,
+                                      "hashes": {**(prev.get("hashes") or {}), **new_hashes},
                                       "later": list(prev.get("later") or []) + [
                                           {"cards": sorted({x["cand"] for x in rows}), "passed": n_pass, "of": n_of}]}
     B.write_yaml(gdir / "status.yaml", st)
@@ -2113,7 +2135,21 @@ def group_final_eval(ctx, args):
                + (f" (cards with no held-out result yet: {sorted({x['cand'] for x in rows})}; this version now "
                   f"{tot['passed']}/{tot['of']})" if prev is not None else ""))
     return {"version": version, "passed": sum(x["passed"] for x in rows), "of": len(rows), "rows": rows,
+            "version_total": {"passed": tot["passed"], "of": tot["of"]},
+            **({"changed_after_held_out": changed} if changed else {}),
             "next": "report these as they are; edits: write edits/<name>/request.yaml, then request-check"}
+
+
+CHANGED_AFTER_HELD_OUT = "changed after held-out; result stands for the earlier version"
+
+
+def _held_out_hash(card, mn):
+    """A hash of what a held-out result was computed from: the member's mechanism and the card's op / units /
+    direction (not its held_out, coupling or sensitivity sections)."""
+    keep = {k: card.get(k) for k in ("kind", "layer", "units", "op", "intended", "input", "direction_layer",
+                                    "direction_file", "variable", "scope", "keep_fixed", "zero_units")}
+    keep["mechanism"] = (card.get("mechanism") or {}).get(mn)
+    return _op_hash(keep)
 
 
 def _direction_held_out(ctx, pol, card, mech):
@@ -2386,7 +2422,7 @@ def plan_check(ctx, args):
     xt = gate_crosstalk(task, r.base, full, lambda: bank.load(ctx["run"], "train")["obs"],
                         lambda o: owners.get(id(o)), float(T.get("gate_crosstalk_max", 0.05)))
     checks.update(xt)
-    checks["order_independent"] = order_independent(r.base, full)
+    checks["order_independent"] = order_independent(r.base, full, float(T.get("order_rel_tol", 1e-6)))
     # the prediction (the corrected one where the combined run was recorded) reaches the goal: the same direction
     # and tolerance edit-check uses
     reach = rulebook_reach(gdir)
@@ -2427,9 +2463,6 @@ def plan_check(ctx, args):
             **({"corrected_prediction": corrected} if corrected else {}), "plan_check_record": str(d / "plan_check.yaml")}
 
 
-ORDER_REL_TOL = 1e-6     # plan-check order_independent (information only): the plan's "within 1e-6 relative"
-
-
 def _gate_name(task, layer, key):
     if isinstance(key, str):
         return key
@@ -2438,9 +2471,14 @@ def _gate_name(task, layer, key):
 
 def gate_crosstalk(task, pol, ops, load_train, owner_of, limit):
     """plan-check `gate_crosstalk:<card>` for every shift gated by a unit g when the plan's shifts use other gates
-    too: for each other gate h of the same layer, |the shift vector's component on h x the op's effective amount
-    (amount / gate_norm)| / h's typical on-activity (train states; the same number as sensitivity's gate_norm) must be
-    <= `limit` (gate_crosstalk_max). {} when the plan has fewer than two gates."""
+    too: for each other gate h of the same layer, the shift that h's reader sees while g is on, |the shift vector's
+    component on h x the op's effective amount (amount / gate_norm) x g's typical on-activity|, divided by h's typical
+    on-activity, must be <= `limit` (gate_crosstalk_max). With gate_norm = g's typical on-activity (as sensitivity sets
+    it) that is |component x amount| / h's typical on-activity. Typical on-activity: the train states, the same number
+    as sensitivity's gate_norm. {} when the plan has fewer than two gates.
+    Not covered (left as they are): an ungated shift whose vector has a component on a gate column, and a shift
+    whose vector has a component on its own gate (g = h); both also make the result depend on op order, which
+    order_independent records."""
     shifts = [o for o in ops if o.get("op") == "shift" and o.get("gate") is not None]
     gates = []
     for o in shifts:
@@ -2474,11 +2512,11 @@ def gate_crosstalk(task, pol, ops, load_train, owner_of, limit):
             if Lh != L or h == g:
                 continue
             comp = float(sum(sg * v[j] for j, sg in edit.ref(edited, L, h)))
-            ratio = abs(comp * eff) / typ[(Lh, h)]
+            ratio = abs(comp * eff * typ[(L, g)]) / typ[(Lh, h)]
             name = _gate_name(task, L, h)
             if name not in rows or ratio > rows[name]["ratio"]:
-                rows[name] = {"component": comp, "effective_amount": eff, "typical_on_activity": typ[(Lh, h)],
-                              "ratio": ratio}
+                rows[name] = {"component": comp, "effective_amount": eff, "gate_typical_on_activity": typ[(L, g)],
+                              "typical_on_activity": typ[(Lh, h)], "ratio": ratio}
     checks = {}
     for label, rows in out.items():
         bad = {n: x for n, x in rows.items() if not x["ratio"] <= limit}
@@ -2487,26 +2525,88 @@ def gate_crosstalk(task, pol, ops, load_train, owner_of, limit):
             zero = [n for n in bad if not n.startswith("U.")]
             value["why"] = "; ".join(
                 f"the shift moves the other gate {n} (component {x['component']:.4g} x effective amount "
-                f"{x['effective_amount']:.4g} / its typical on-activity {x['typical_on_activity']:.4g} = "
+                f"{x['effective_amount']:.4g} x the gate's own on-activity {x['gate_typical_on_activity']:.4g} / "
+                f"{n}'s typical on-activity {x['typical_on_activity']:.4g} = "
                 f"{x['ratio']:.4g} > gate_crosstalk_max {limit})" for n, x in bad.items()) + (
                 f": its edit leaks into {', '.join(bad)}'s situation and the result depends on op order; zero those "
                 f"units in the direction (`probe ... --zero-units {','.join(zero) if zero else 'nH,...'}`) or gate on "
                 f"dedicated detector units")
-        checks[label] = B.chk(value, f"|component on each other gate x effective amount| / that gate's typical "
-                                     f"on-activity <= gate_crosstalk_max {limit}", not bad)
+        checks[label] = B.chk(value, f"|component on each other gate x effective amount x the gate's own typical "
+                                     f"on-activity| / that other gate's typical on-activity <= gate_crosstalk_max "
+                                     f"{limit}", not bad)
     return checks
 
 
-def order_independent(pol, ops):
-    """plan-check `order_independent` (information, always ok): the ops applied in reverse order (added units first,
-    in their own order, so the appended unit indices match) give the same weights within ORDER_REL_TOL relative;
-    records the largest difference."""
-    adds = [o for o in ops if o.get("op") == "add_unit"]
-    rest = [o for o in ops if o.get("op") != "add_unit"]
-    need = f"information: the ops applied in reverse order give the same weights (within {ORDER_REL_TOL} relative)"
+def _reverse_ops(ops):
+    """The ops in reverse order, except that an add_unit op is moved to just before the first op that uses its unit
+    (a shift gated by it, or a detector reading it) when the reversal would put it after that op. Returns (ops, the
+    names of the moved add_units)."""
+    rev = ops[::-1]
+    adds = {o.get("name"): o for o in rev if o.get("op") == "add_unit"}
+    out, placed, moved = [], set(), []
+
+    def place(o):
+        for k in _unit_refs(o):
+            n = k[2:]
+            if n in adds and n not in placed:
+                moved.append(n)
+                placed.add(n)
+                place(adds[n])
+                out.append(adds[n])
+        if o.get("op") == "add_unit":
+            if o.get("name") in placed:
+                return
+            placed.add(o.get("name"))
+        out.append(o)
+    for o in rev:
+        if o.get("op") == "add_unit" and o.get("name") in placed:
+            continue
+        place(o)
+    return out, moved
+
+
+def _added_order(pol):
+    """{layer: [appended unit indices in add order by name]} of a policy's added units."""
+    return {L: {n: list(u["units"]) for n, u in d.items()} for L, d in edit.added_units(pol).items()}
+
+
+def _align_added(a, b):
+    """b's weights with its appended units permuted into a's order (by unit name), so two policies that added the
+    same units in a different order compare unit by unit. Returns the state dict of b, aligned."""
+    sd = {k: v.clone() for k, v in b.state_dict().items()}
+    ua, ub = _added_order(a), _added_order(b)
+    for L, names in ua.items():
+        if L not in ub:
+            continue
+        n = edit.width(b, L)
+        perm = list(range(n))
+        src = [i for nm in names for i in ub[L].get(nm, [])]
+        dst = [i for nm in names for i in names[nm]]
+        if len(src) != len(dst):
+            continue
+        for d_, s_ in zip(dst, src):
+            perm[d_] = s_
+        kp = edit._k_producing(b, L)
+        layers = [k for k in sd if k.startswith(f"layers.{kp}.")] + [k for k in sd if k.startswith(f"layers.{kp + 1}.")]
+        for k in layers:
+            t = sd[k]
+            if k.startswith(f"layers.{kp}."):          # producing Linear: rows (and bias)
+                sd[k] = t[perm] if t.shape[0] == n else t
+            elif t.dim() == 2 and t.shape[1] == n:      # reading Linear: columns
+                sd[k] = t[:, perm]
+    return sd
+
+
+def order_independent(pol, ops, tol):
+    """plan-check `order_independent` (information, always ok): the ops applied in reverse order give the same
+    weights within `tol` (order_rel_tol) relative; records the largest difference. An add_unit op that the reversal
+    would put after an op using its unit is moved to just before that op (listed in add_units_moved_before_first_use);
+    added units are compared by name, so the order they were appended in doesn't count as a difference."""
+    rops, moved = _reverse_ops(ops)
+    need = f"information: the ops applied in reverse order give the same weights (within {tol} relative)"
     try:
-        a = edit.apply(pol, ops)[0].state_dict()
-        b = edit.apply(pol, adds + rest[::-1])[0].state_dict()
+        pa, pb = edit.apply(pol, ops)[0], edit.apply(pol, rops)[0]
+        a, b = pa.state_dict(), _align_added(pa, pb)
     except (ValueError, KeyError, IndexError) as ex:
         return B.chk({"error": str(ex)}, need, True)
     mabs = mrel = 0.0
@@ -2516,8 +2616,8 @@ def order_independent(pol, ops):
         d = float((a[k].double() - b[k].double()).abs().max())
         scale = float(a[k].double().abs().max())
         mabs, mrel = max(mabs, d), max(mrel, d / scale if scale > 0 else d)
-    return B.chk({"max_abs_difference": mabs, "max_relative_difference": mrel,
-                  "within_tolerance": mrel <= ORDER_REL_TOL}, need, True)
+    return B.chk({"max_abs_difference": mabs, "max_relative_difference": mrel, "within_tolerance": mrel <= tol,
+                  **({"add_units_moved_before_first_use": moved} if moved else {})}, need, True)
 
 
 def _plan_sha1(d):

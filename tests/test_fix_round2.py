@@ -189,11 +189,14 @@ def test_gate_crosstalk_fails_and_passes(scratch):
     ca, cb = out["checks"]["gate_crosstalk:D.L1.a"], out["checks"]["gate_crosstalk:D.L1.b"]
     assert not ca["ok"] and cb["ok"]
     assert "gate_crosstalk:D.L1.a" in out["failed"] and "gate_crosstalk:D.L1.b" not in out["failed"]
-    t35 = _typical(pol, bank.load(sc.tmp, "train")["obs"], 35)
+    train = bank.load(sc.tmp, "train")["obs"]
+    t35, t198 = _typical(pol, train, 35), _typical(pol, train, 198)
     h = ca["value"]["n35"]
     assert h["component"] == pytest.approx(1.6) and h["effective_amount"] == pytest.approx(-0.1)
     assert h["typical_on_activity"] == pytest.approx(t35, rel=1e-3)          # stored rounded (B._plain)
-    assert h["ratio"] == pytest.approx(1.6 * 0.1 / t35, rel=1e-3)
+    assert h["gate_typical_on_activity"] == pytest.approx(t198, rel=1e-3)
+    # the shift h sees while the gate is on: component x effective amount x the gate's own on-activity
+    assert h["ratio"] == pytest.approx(1.6 * 0.1 * t198 / t35, rel=1e-3)
     assert ca["value"]["max"] == pytest.approx(h["ratio"]) and h["ratio"] > 0.05
     assert "moves the other gate n35" in ca["value"]["why"] and "--zero-units" in ca["value"]["why"]
     assert "leaks into" in out["next"] and "op order" in out["next"]
@@ -286,3 +289,95 @@ def test_final_eval_new_cards_only(scratch, monkeypatch):
     with pytest.raises(SystemExit, match="already"):
         sc.W.group_final_eval(sc.ctx, args)
     assert calls == ["D.L1.a", "D.L1.b"]
+
+
+def test_crosstalk_reverse_order_u_gates(scratch):
+    """Reverse order only; each add_unit moved just before the first op that uses its unit (recorded); appended units
+    compared by name, so a plan without crosstalk is within tolerance."""
+    sc = scratch
+    _design(sc, "x")
+    _design(sc, "y")
+    f = _direction_card(sc)
+    B.write_yaml(B.card_path(sc.gdir, "D.L1.y"), {"id": "D.L1.y", "kind": "direction", "direction_layer": "L1",
+                                                  "layer": "L1"})
+    ops = [{**_ADD, "amount": 0.0},
+           {"op": "shift", "layer": "L1", "card": "D.L1.x", "vector": {"file": f}, "amount": 1.0, "gate": "U.x"},
+           {"op": "add_unit", "card": "U.y", "name": "y", **_BLUE, "amount": 0.0},
+           {"op": "shift", "layer": "L1", "card": "D.L1.y", "vector": {"n1": 0.1}, "amount": 1.0, "gate": "U.y"}]
+    out = sc.W.plan_check(sc.ctx, _edit(sc, ops, ["U.x", "D.L1.x", "U.y", "D.L1.y"]))
+    c = out["checks"]["order_independent"]["value"]
+    assert c["add_units_moved_before_first_use"] == ["y", "x"]
+    assert c["within_tolerance"] is True, c
+    assert out["checks"]["gate_crosstalk:D.L1.x"]["ok"] and out["checks"]["gate_crosstalk:D.L1.y"]["ok"]
+
+
+def test_order_rel_tol_from_thresholds(scratch):
+    sc = scratch
+    assert sc.ctx["T"]["order_rel_tol"] == 1e-6
+    sc.ctx["T"]["order_rel_tol"] = 10.0
+    out = sc.W.plan_check(sc.ctx, _edit(sc, _two_gate_plan(sc, 1.6), ["D.L1.a", "D.L1.b"]))
+    c = out["checks"]["order_independent"]
+    assert c["value"]["within_tolerance"] is True and "10.0" in c["need"]
+    assert "add_units_moved_before_first_use" not in c["value"]
+
+
+def test_pure_detector_stale_when_op_changes(scratch):
+    sc = scratch
+    _design(sc, "d", amount=0.0)
+    sc.W.coupling(sc.ctx, SimpleNamespace(group="place", cand="U.d", force_reason=None, null=3, comp_episodes=2))
+    assert B.status(sc.gdir)["checkpoints"]["4_coupling"]["checks"]["U.d"]["ok"]
+    # the same amount 0, another detector: the recorded not-applicable no longer holds
+    spec = {**_BLUE, "amount": 0.0, "detector": {**_BLUE["detector"], "bias": -0.6}}
+    sc.W.design_unit(sc.ctx, SimpleNamespace(group="place", name="d", spec=json.dumps(spec), intended="carry_blue == 1",
+                                             member="red_x", meaning=None, save=True, force_reason=None,
+                                             reuse_scope=None))
+    cp = B.status(sc.gdir)["checkpoints"]
+    assert not cp["4_coupling"]["checks"]["U.d"]["ok"] and not cp["5_sensitivity"]["checks"]["U.d"]["ok"]
+
+
+def _final_eval_setup(sc, monkeypatch):
+    calls = []
+
+    def fake_held_out(ctx, pol, card, mech):
+        calls.append(card["id"])
+        return {"passed": True, "failed": [], "test": {}, "val": {}}
+    monkeypatch.setattr(sc.W, "_direction_held_out", fake_held_out)
+
+    def dcard(cid, meaning=None):
+        B.write_yaml(B.card_path(sc.gdir, cid), {"id": cid, "kind": "direction", "direction_layer": "L1", "layer": "L1",
+                                                 "mechanism": {"red_x": {"kind": "direction", "verified": True,
+                                                                         "meaning": meaning}}})
+    return calls, dcard, SimpleNamespace(group="place", force_reason=None)
+
+
+def test_final_eval_ledger_in_status(scratch, monkeypatch):
+    sc = scratch
+    calls, dcard, args = _final_eval_setup(sc, monkeypatch)
+    dcard("D.L1.a")
+    out = sc.W.group_final_eval(sc.ctx, args)
+    fe = B.status(sc.gdir)["final_evals"][out["version"]]
+    assert fe["evaluated"] == ["D.L1.a:red_x"] and out["version_total"] == {"passed": 1, "of": 1}
+    # deleted and re-created (no held_out in the card file any more): the ledger says it was evaluated
+    B.card_path(sc.gdir, "D.L1.a").unlink()
+    dcard("D.L1.a")
+    dcard("D.L1.b")
+    out = sc.W.group_final_eval(sc.ctx, args)
+    assert calls == ["D.L1.a", "D.L1.b"] and [r["cand"] for r in out["rows"]] == ["D.L1.b"]
+    assert out["version_total"] == {"passed": 2, "of": 2}
+    assert B.status(sc.gdir)["final_evals"][out["version"]]["evaluated"] == ["D.L1.a:red_x", "D.L1.b:red_x"]
+
+
+def test_final_eval_changed_card_reported(scratch, monkeypatch):
+    sc = scratch
+    calls, dcard, args = _final_eval_setup(sc, monkeypatch)
+    dcard("D.L1.a")
+    sc.W.group_final_eval(sc.ctx, args)
+    dcard("D.L1.a", meaning="re-saved with another meaning")
+    with pytest.raises(SystemExit) as ex:
+        sc.W.group_final_eval(sc.ctx, args)
+    assert "changed after held-out; result stands for the earlier version" in str(ex.value) and "D.L1.a" in str(ex.value)
+    dcard("D.L1.b")
+    out = sc.W.group_final_eval(sc.ctx, args)
+    assert calls == ["D.L1.a", "D.L1.b"]
+    assert out["changed_after_held_out"] == [{"cand": "D.L1.a", "member": "red_x",
+                                              "note": "changed after held-out; result stands for the earlier version"}]
