@@ -219,7 +219,7 @@ def test_cache_tamper_rebuilt(sort_run):
     path = Path(path)
     side = path.with_suffix(".json")
     from armedit.task import policy_hash
-    assert json.loads(side.read_text()) == {"weights_hash": policy_hash(want)}
+    assert json.loads(side.read_text()) == {"weights_hash": policy_hash(want), "base_id": V.base_id(want)}
 
     # weights edited by hand: the hash no longer matches the sidecar -> rebuilt, never loaded
     bad = load_torch(path)
@@ -284,3 +284,121 @@ def test_layer_replays_after_direction_file_changes(sort_run):
     assert V.changed_sources(ops1, root)[0]["now"] is None             # missing file: reported, replay unaffected
     Path(path).unlink()
     assert edit.identical(V.effective_policy(run, pol)[0], eff)
+
+
+# ---------------------------------------------------------------- fix round 1
+
+def _unit_layers(task, pol, root, run):
+    """Layer A adds U.lift (a ramp on L1, action off); layer B shifts gated by U.lift (A's unit)."""
+    from armedit import versions as V
+    _direction(root, "dirs/d_L1.json", "L1", 256, 3)
+    ops_a = V.resolve_layer_ops(pol, [
+        {"op": "add_unit", "layer": "L1", "name": "lift", "detector": {"terms": {"grip_z": 3.0}, "bias": -0.1,
+         "shape": "ramp"}, "action": {"shift": {"vector": {"file": "dirs/d_L1.json"}}}, "amount": 0.0}],
+        task, root, run=run)
+    edited_a = edit.apply(pol, ops_a)[0]
+    ops_b = V.resolve_layer_ops(edited_a, [
+        {"op": "shift", "layer": "L1", "vector": {"file": "dirs/d_L1.json"}, "amount": 0.2, "gate": "U.lift"},
+        {"op": "bias", "layer": "L2", "unit": 4, "delta": 0.1}], task, root, run=run)
+    return ops_a, ops_b
+
+
+def test_layer_needs_and_dependents_and_named_replay_error(sort_run):
+    from armedit import versions as V
+    task, pol, run, root = sort_run
+    ops_a, ops_b = _unit_layers(task, pol, root, run)
+    assert V.unit_needs(ops_a) == [] and V.unit_needs(ops_b) == ["U.lift"]
+    st = V.Stack.load(run, pol)
+    la = st.append(V.make_layer(st.active, ops_a, group="g", name="a"))
+    lb = st.append(V.make_layer(st.active, ops_b, group="g", name="b"))
+    st.save()
+    assert lb["needs"] == ["U.lift"] and la["needs"] == []
+    assert json.loads((run / "versions" / "layers" / f"{lb['id']}.json").read_text())["needs"] == ["U.lift"]
+    assert lb["id"] == V.edit_id(lb["parent"], ops_b)                    # needs is outside the id
+    assert V.dependents(run, st, la["id"]) == [lb["id"]]
+    assert V.dependents(run, st, lb["id"]) == []
+    eff, _, _ = V.effective_policy(run, pol, st)
+    assert edit.identical(eff, edit.apply(pol, ops_a + ops_b)[0])
+
+    st.set_enabled(la["id"], False)
+    with pytest.raises(ValueError) as ex:
+        V.effective_policy(run, pol, st)
+    msg = str(ex.value)
+    assert f"layer {lb['id']} (g/b)" in msg and f"U.lift is added by disabled layer {la['id']}" in msg
+    st.set_enabled(lb["id"], False)
+    assert V.dependents(run, st, la["id"]) == []                         # only enabled later layers count
+
+
+def test_edit_id_ignores_vector_source_path():
+    from armedit import versions as V
+    op = {"op": "shift", "layer": "L1", "vector": [0.1, 0.2], "amount": 1.0}
+    a = [{**op, "vector_source": {"file": "dirs/d.json", "sha256": "ab"}}]
+    b = [{**op, "vector_source": {"file": "C:/elsewhere/dirs/d.json", "sha256": "cd"}}]
+    assert V.edit_id("v-0", a) == V.edit_id("v-0", b) == V.edit_id("v-0", [op])
+    lay = V.make_layer("v-0", b)
+    V._check_id(lay)                                                     # the stored layer still checks
+
+
+def test_gdir_card_provenance(sort_run):
+    from armedit import behavior as B
+    from armedit import versions as V
+    task, pol, run, root = sort_run
+    d = _direction(root, "dirs/d_L1.json", "L1", 256, 4)
+    gdir = B.group_dir(run, "g")
+    card_op = {"op": "add_unit", "layer": "L1", "detector": {"terms": {"grip_z": 3.0}, "bias": -0.1, "shape": "ramp"},
+               "action": {"shift": {"vector": {"file": "dirs/d_L1.json"}}}, "amount": 0.5}
+    B.write_yaml(B.card_path(gdir, "U.lift"), {"id": "U.lift", "kind": "new_unit", "op": card_op})
+    sha = hashlib.sha256(d.read_bytes()).hexdigest()
+    shift = {"op": "shift", "layer": "L1", "vector": [0.0] * 256, "amount": 0.2, "gate": "U.lift"}
+
+    # the plan leaves U.lift's add_unit out: it comes from the card, whose vector is the file
+    out = V.resolve_layer_ops(pol, [shift], task, root, run=run, gdir=gdir)
+    assert [o["op"] for o in out] == ["add_unit", "shift"] and out[0]["amount"] == 0.0
+    assert out[0]["vector_source"] == {"file": "dirs/d_L1.json", "sha256": sha}
+    assert "vector_source" not in out[1]
+
+    # the plan's own add_unit (inline vector, labelled with the card): not from the file, no provenance
+    inline = {**card_op, "name": "lift", "card": "U.lift", "action": {"shift": {"vector": [0.01] * 256}}}
+    out = V.resolve_layer_ops(pol, [inline, shift], task, root, run=run, gdir=gdir)
+    assert len(out) == 2 and "vector_source" not in out[0]
+
+
+def test_cache_sidecar_base_id_and_busy_replace(sort_run, monkeypatch):
+    from armedit import versions as V
+    from armedit.task import policy_hash
+    task, pol, run, root = sort_run
+    ops_a, ops_b = _unit_layers(task, pol, root, run)
+    st = V.Stack.load(run, pol)
+    st.append(V.make_layer(st.active, ops_a))
+    st.save()
+    want = edit.apply(pol, ops_a)[0]
+    _, ver, path = V.effective_policy(run, pol)
+    side = Path(path).with_suffix(".json")
+    assert json.loads(side.read_text()) == {"weights_hash": policy_hash(want), "base_id": V.base_id(want)}
+
+    # same weights, added-unit names edited by hand: weights_hash matches, base_id doesn't -> rebuilt
+    bad = load_torch(path)
+    bad.added_units = {"L1": {"renamed": bad.added_units["L1"]["lift"]}}
+    save_torch(bad, path)
+    eff, _, _ = V.effective_policy(run, pol)
+    assert edit.identical(eff, want) and edit.identical(load_torch(path), want)
+
+    # another process holds the cache file: os.replace raises PermissionError -> the file is re-read and verified
+    side.unlink()
+    real = V.os.replace
+    def busy(src, dst):
+        if str(dst).endswith(".pt"):
+            Path(src).unlink()
+            raise PermissionError("in use")
+        return real(src, dst)
+    monkeypatch.setattr(V.os, "replace", busy)
+    eff, _, p2 = V.effective_policy(run, pol)
+    assert edit.identical(eff, want) and Path(p2) == Path(path) and not list(Path(path).parent.glob("*.tmp"))
+
+    # held and wrong: refused, not loaded
+    bad.added_units = want.added_units
+    bad.layers[0].bias.data[0] += 1.0
+    save_torch(bad, path)
+    side.unlink()
+    with pytest.raises(ValueError, match="cache"):
+        V.effective_policy(run, pol)

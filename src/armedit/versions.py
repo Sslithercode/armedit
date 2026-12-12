@@ -21,6 +21,7 @@ import copy
 import hashlib
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -69,9 +70,17 @@ def base_id(policy):
     return "base:" + h.hexdigest()[:12]
 
 
+def _id_ops(ops):
+    """The ops as hashed for an edit id: without `vector_source` (provenance: a file path that depends on the
+    machine and a hash of a file the op no longer reads)."""
+    return [{k: v for k, v in o.items() if k != "vector_source"} if isinstance(o, dict) else o
+            for o in plain(ops or [])]
+
+
 def edit_id(parent_version, ops):
-    """"e-" + 12 hex: the same resolved ops on the same parent version always get the same id."""
-    return "e-" + _h12(str(parent_version) + canonical(ops))
+    """"e-" + 12 hex: the same resolved ops on the same parent version always get the same id (`vector_source`
+    left out, so the id doesn't depend on where the direction file was)."""
+    return "e-" + _h12(str(parent_version) + canonical(_id_ops(ops)))
 
 
 def version_id(base, layer_ids):
@@ -126,10 +135,13 @@ def resolve_layer_ops(policy, ops, task, root, run=None, gdir=None):
         if s is not None:
             o["vector_source"] = s
     if gdir is not None:
+        own = {o.get("name") for o in out if o.get("op") == "add_unit"}
         out = with_gate_units(gdir, task, policy, out, out, root)
-        for o in out:               # an add_unit op taken from the group's U.<name> card: its card's file
-            if o.get("op") == "add_unit" and "vector_source" not in o and o.get("card"):
-                c = B.load_card(gdir, o["card"])
+        for o in out:
+            # an add_unit op with_gate_units took from the group's U.<name> card (not one of the plan's own ops):
+            # its vector was read from the card's file only when the card's op names one
+            if o.get("op") == "add_unit" and o.get("name") not in own:
+                c = B.load_card(gdir, "U." + o["name"])
                 f = _vector_file({**(c.get("op") or {}), "op": "add_unit"}) if c else None
                 if f is not None:
                     o["vector_source"] = _source(f, root)
@@ -153,12 +165,44 @@ def changed_sources(ops, root):
     return out
 
 
+def _u(key):
+    return isinstance(key, str) and key.startswith("U.")
+
+
+def unit_adds(ops):
+    """The units the ops add (add_unit), as "U.<name>"."""
+    return ["U." + o["name"] for o in ops or [] if o.get("op") == "add_unit" and o.get("name")]
+
+
+def unit_needs(ops):
+    """Every U.<name> the ops read (shift gates and vector keys, add_unit detector terms and gate, shift-action
+    vector keys) that they don't add themselves: units an earlier layer must add. Sorted."""
+    refs = set()
+    for o in ops or []:
+        if o.get("op") == "add_unit":
+            det = o.get("detector") or {}
+            refs.update(k for k in (det.get("terms") or {}) if _u(k))
+            if _u(det.get("gate")):
+                refs.add(det["gate"])
+            sh = (o.get("action") or {}).get("shift")
+            v = sh.get("vector") if isinstance(sh, dict) and "vector" in sh else sh
+        else:
+            if _u(o.get("gate")):
+                refs.add(o["gate"])
+            v = o.get("vector")
+        if isinstance(v, dict) and "file" not in v:
+            refs.update(k for k in v if _u(k))
+    return sorted(refs - set(unit_adds(ops)))
+
+
 def make_layer(parent, ops, **fields):
-    """A layer record for resolved `ops` built on version `parent`: {id, parent, created, ops, **fields} (fields:
-    group, name, request, plan, verdict, approved_by, after)."""
+    """A layer record for resolved `ops` built on version `parent`: {id, parent, created, needs, ops, **fields}
+    (fields: group, name, request, plan, verdict, approved_by, after). `needs` (unit_needs, outside the id): the
+    U.<name> units an earlier layer adds."""
     ops = plain(ops)
     return {"id": edit_id(parent, ops), "parent": parent,
-            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"), **plain(fields), "ops": ops}
+            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"), **plain(fields),
+            "needs": unit_needs(ops), "ops": ops}
 
 
 # ---------------------------------------------------------------- files
@@ -174,12 +218,17 @@ def layer_path(run_dir, lid):
 def _write_atomic(path, text=None, policy=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     if policy is not None:
         save_torch(policy, tmp)
     else:
         tmp.write_text(text)
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except PermissionError:
+        # Windows: another process holds `path` open (e.g. it is writing or reading the same cache file)
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def write_layer(run_dir, layer):
@@ -290,6 +339,8 @@ class Stack:
         if layer.get("parent") != self.active:
             raise ValueError(f"layer {layer['id']} was built on {layer.get('parent')}, not the active version "
                              f"{self.active}")
+        if "needs" not in layer:
+            layer["needs"] = unit_needs(layer.get("ops") or [])
         write_layer(self.run_dir, layer)
         self.layers.append({"id": layer["id"], "enabled": True, "verified_on": layer["parent"]})
         self.active = self.head()
@@ -316,18 +367,66 @@ def cache_path(run_dir, version):
     return versions_dir(run_dir) / "cache" / f"{version}.pt"
 
 
-def _load_cached(path):
-    """The cached policy if its weights hash matches its sidecar, else None (it is rebuilt)."""
+def _stamp(policy):
+    """What a cache sidecar records: the weights hash and the base id (which also covers added-unit names)."""
     from .task import policy_hash
+    return {"weights_hash": policy_hash(policy), "base_id": base_id(policy)}
+
+
+def _load_cached(path):
+    """The cached policy if its weights hash and base id match its sidecar, else None (it is rebuilt)."""
     side = path.with_suffix(".json")
     if not (path.exists() and side.exists()):
         return None
     try:
-        want = json.loads(side.read_text()).get("weights_hash")
+        want = json.loads(side.read_text())
         pol = load_torch(path)
     except Exception:
         return None
-    return pol if want and policy_hash(pol) == want else None
+    return pol if want.get("weights_hash") and want.get("base_id") and _stamp(pol) == \
+        {k: want.get(k) for k in ("weights_hash", "base_id")} else None
+
+
+def dependents(run_dir, stack, lid):
+    """The enabled layers after `lid` whose ops read a unit `lid` adds (their `needs`): disabling `lid` breaks them."""
+    ids = [x["id"] for x in stack.layers]
+    if lid not in ids:
+        raise ValueError(f"no layer {lid} in the stack; layers: {ids}")
+    adds = set(unit_adds(read_layer(run_dir, lid)["ops"]))
+    out = []
+    for x in stack.layers[ids.index(lid) + 1:]:
+        if not x["enabled"] or not adds:
+            continue
+        lay = read_layer(run_dir, x["id"])
+        needs = lay["needs"] if "needs" in lay else unit_needs(lay["ops"])
+        if adds & set(needs):
+            out.append(x["id"])
+    return out
+
+
+def _replay_error(run_dir, stack, layer, pol, ex):
+    """A ValueError naming the layer that failed to replay, and which layer adds each unit it misses."""
+    who = f" ({layer['group']}/{layer['name']})" if layer.get("group") and layer.get("name") else ""
+    notes = []
+    needs = layer["needs"] if "needs" in layer else unit_needs(layer.get("ops") or [])
+    for u in needs:
+        if edit.find_added(pol, u)[1] is not None:
+            continue
+        by = None
+        for x in stack.layers:
+            try:
+                if u in unit_adds(read_layer(run_dir, x["id"])["ops"]):
+                    by = x
+                    break
+            except ValueError:
+                continue
+        if by is None:
+            notes.append(f"{u} is added by no layer of the stack")
+        elif not by["enabled"]:
+            notes.append(f"{u} is added by disabled layer {by['id']}")
+        else:
+            notes.append(f"{u} is added by layer {by['id']}, which is not before it in the active version")
+    return ValueError(f"layer {layer['id']}{who}: {ex}" + (f" ({'; '.join(notes)})" if notes else ""))
 
 
 def effective_policy(run_dir, base_policy, stack=None):
@@ -352,12 +451,37 @@ def effective_policy(run_dir, base_policy, stack=None):
     done = []
     for lid in ids:
         layer = read_layer(run_dir, lid)
-        pol, _ = edit.apply(pol, layer["ops"])
+        try:
+            pol, _ = edit.apply(pol, layer["ops"])
+        except Exception as ex:
+            raise _replay_error(run_dir, stack, layer, pol, ex) from ex
         done.append(lid)
         if layer.get("after") and layer.get("parent") == version_id(stack.base, done[:-1]) \
                 and policy_hash(pol) != layer["after"]:
             raise ValueError(f"layer {lid} replayed on its own parent gives weights {policy_hash(pol)}, not the "
                              f"{layer['after']} it recorded")
-    _write_atomic(path, policy=pol)
-    _write_atomic(path.with_suffix(".json"), json.dumps({"weights_hash": policy_hash(pol)}))
+    stamp = _stamp(pol)
+    try:
+        _write_atomic(path, policy=pol)
+    except PermissionError:
+        # another process holds the file (on Windows, while it writes or reads the same version): it should hold
+        # these weights; re-read and verify instead of failing
+        try:
+            held = _stamp(load_torch(path))
+        except Exception:
+            held = None
+        if held != stamp:
+            raise ValueError(f"the cache {path} is held by another process and doesn't hold version {version} "
+                             f"({held} != {stamp}); remove it and retry")
+    side = path.with_suffix(".json")
+    try:
+        _write_atomic(side, json.dumps(stamp))
+    except PermissionError:
+        try:
+            ok = json.loads(side.read_text()) == stamp
+        except Exception:
+            ok = False
+        if not ok:
+            raise ValueError(f"the cache sidecar {side} is held by another process and doesn't match version "
+                             f"{version}; remove it and retry")
     return pol, version, path
