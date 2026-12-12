@@ -102,7 +102,9 @@ _TABLE = [
          P("member", help="with --save: the member behavior the direction is about"),
          P("cand", help="with --save: card id, starting with D. (e.g. D.L1.red_x)"),
          P("meaning"),
-         F("save")),
+         F("save"),
+         P("zero_units", help="comma-separated units (nA,nB) whose entries in the shift vector are set to 0 (e.g. "
+                              "other gates a gated shift must not move)")),
     _cmd("regimes", inspect.cmd_regimes, "operating modes, flown as linear controllers",
          P("layer"),
          P("ks", default="2,3,4,6"),

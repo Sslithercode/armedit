@@ -977,13 +977,18 @@ def _record_cards(gdir, g):
                        "a mechanism card (verified, or unverified with evidence), a gap, or a failure-mode verdict",
                        has_mech[c]) for c in mech},
              "coupling --group G --cand <id> for each candidate", {"weak_checks": weak} if weak else None)
-    tag = {c["id"]: (c.get("coupling") or {}).get("tags") or (closed(c["id"]) if c["id"] in gapped else None) for c in cs}
+    na = {c["id"]: f"not applicable: {_not_applicable(c)}" for c in cs if _not_applicable(c)}
+    tag = {c["id"]: (c.get("coupling") or {}).get("tags") or na.get(c["id"]) or
+           (closed(c["id"]) if c["id"] in gapped else None) for c in cs}
     B.record(gdir, "4_coupling", all(tag.values()),
-             {c: B.chk(t, "tagged, a gap, or a failure-mode verdict", bool(t)) for c, t in tag.items()},
+             {c: B.chk(t, "tagged, a gap, a failure-mode verdict, or not applicable (a pure detector)", bool(t))
+              for c, t in tag.items()},
              "sensitivity --group G --cand <id> for each candidate")
-    sens = {c["id"]: c.get("sensitivity") or ({"safe_range": closed(c["id"])} if c["id"] in gapped else None) for c in cs}
+    sens = {c["id"]: c.get("sensitivity") or ({"safe_range": na[c["id"]]} if c["id"] in na else None) or
+            ({"safe_range": closed(c["id"])} if c["id"] in gapped else None) for c in cs}
     B.record(gdir, "5_sensitivity", all(sens.values()),
-             {c: B.chk((v or {}).get("safe_range"), "a dose curve, a gap, or a failure-mode verdict", bool(v))
+             {c: B.chk((v or {}).get("safe_range"), "a dose curve, a gap, a failure-mode verdict, or not applicable "
+                                                    "(a pure detector)", bool(v))
               for c, v in sens.items()},
              f"group-rulebook --group {g['name']}")
 
@@ -1099,6 +1104,44 @@ def unit_ops(gdir, task, pol, op, amount=None, prereq_amount=None, _seen=None, b
     if amount is not None:
         own["amount"] = float(amount)
     return out + [own]
+
+
+def _unit_refs(op):
+    """U.<name> units an op reads: a shift's gate, an add_unit detector's terms and gate."""
+    if op.get("op") == "add_unit":
+        return _referenced_units(op)
+    g = op.get("gate")
+    return [g] if op.get("op") == "shift" and isinstance(g, str) and g.startswith("U.") else []
+
+
+def with_gate_units(gdir, task, pol, subset, plan_ops, base=None):
+    """`subset` (some of a plan's ops, or all of them) with the add_unit op of every U.<name> its ops read (a shift's
+    gate, a detector's term or gate) that neither the policy nor the subset adds, inserted before its first use: taken
+    from `plan_ops` (else the group's U.<name> card), at amount 0 (only its detector: the unit's own op is not in the
+    subset, so its action stays off). Units the inserted op reads come first, the same way."""
+    present = {o.get("name") for o in subset if o.get("op") == "add_unit"}
+    out, added = [], set()
+
+    def need(key):
+        name = key[2:]
+        if name in present or name in added or edit.find_added(pol, key)[1] is not None:
+            return
+        src = next((o for o in plan_ops if o.get("op") == "add_unit" and o.get("name") == name), None)
+        if src is None:
+            c = B.load_card(gdir, key)
+            if not (c and c.get("op")):
+                return            # nothing to add: applying the ops reports the missing unit as before
+            src = resolve_add_unit(task, {**c["op"], "op": "add_unit", "name": name, "card": key}, base)
+        added.add(name)
+        for k in _unit_refs(src):
+            need(k)
+        out.append({**src, "amount": 0.0})
+
+    for o in subset:
+        for k in _unit_refs(o):
+            need(k)
+        out.append(o)
+    return out
 
 
 def _parse_spec(spec):
@@ -1365,6 +1408,33 @@ def coupling_effect_fields(card, e, how):
     return out
 
 
+PURE_DETECTOR = "pure detector: amount 0 changes nothing downstream (silent_check)"
+
+
+def _pure_detector(gdir, task, pol, card, base=None):
+    """A new-unit card whose default amount (or action vector) is 0: it changes nothing by itself."""
+    if not _is_new_unit(card) or not card.get("op"):
+        return False
+    if float(card["op"].get("amount", 1.0)) == 0.0:
+        return True
+    ops = unit_ops(gdir, task, pol, card["op"], base=base)
+    try:
+        _, vec = edit.unit_action(edit.apply(pol, [{**o, "amount": 0.0} for o in ops[:-1]])[0], ops[-1])
+    except ValueError:
+        return False
+    return not np.linalg.norm(vec) > 0
+
+
+def _not_applicable(card):
+    """The reason coupling / sensitivity don't apply to this card (a pure detector whose coupling recorded it and
+    whose default amount is still the one coupling saw), or None."""
+    cp = card.get("coupling") or {}
+    if cp.get("not_applicable") and _is_new_unit(card) and \
+            float((card.get("op") or {}).get("amount", 1.0)) == float(cp.get("at_amount", 0.0)):
+        return cp["not_applicable"]
+    return None
+
+
 def coupling(ctx, args):
     task, T = ctx["task"], ctx["T"]
     null_kind = None
@@ -1374,6 +1444,12 @@ def coupling(ctx, args):
     gdir, g, r = open_group(ctx, args.group, ["1_group"] if unit_free else ["2b_subsets"], args.force_reason)
     card = _ensure_input_card(ctx, args.group, args.cand) or card
     pol = r.base
+    if _is_new_unit(card) and card.get("op") and _pure_detector(gdir, task, pol, card, ctx.get("root")):
+        # amount 0 (or no action): the unit only detects (other ops gate on it); adding it changes nothing downstream
+        out = {"cand": args.cand, "not_applicable": PURE_DETECTOR, "at_amount": float(card["op"].get("amount", 1.0))}
+        B.save_card(gdir, args.cand, "coupling", out, policy_hash(pol))
+        _record_cards(gdir, g)
+        return out
     s = seeds(ctx, "screen")
     nm = names(g)
     rng = np.random.default_rng(1)
@@ -1519,6 +1595,14 @@ VALUE_KEY = {"scale_out": "scale", "scale_unit": "scale", "bias": "delta", "shif
              "flip_input": "amount"}
 
 
+def gate_typical_activity(a):
+    """A gate's typical activity when it is on (sensitivity's gate_norm): the mean of its activity over the states
+    where it fires (above analysis.fire_threshold); nan when it never fires."""
+    a = np.asarray(a)
+    on = a > analysis.fire_threshold(a)
+    return float(a[on].mean()) if on.any() else float("nan")
+
+
 def sensitivity(ctx, args):
     """Dose curve for one candidate and one kind of edit:
         scale  multiply its push (readout weights onto the target outputs, or all outgoing weights)
@@ -1595,17 +1679,13 @@ def sensitivity(ctx, args):
         gate = _unit_index(task, layer, args.gate) if args.gate is not None else None
     gate_norm = None
     if gate_unit is not None:
-        sv = unit_s(pol, gate_ops, bank.load(ctx["run"], "train")["obs"])
-        on = sv > analysis.fire_threshold(sv)
-        gate_norm = float(sv[on].mean()) if on.any() else float("nan")
+        gate_norm = gate_typical_activity(unit_s(pol, gate_ops, bank.load(ctx["run"], "train")["obs"]))
         if not (np.isfinite(gate_norm) and gate_norm > 0):
             raise SystemExit(f"gate {args.gate} is never on in the train states (typical activity {gate_norm}); pick another gate")
     elif gate is not None:
         # the gate's typical activity when on: amounts are then in the variable's units while the gate is on
         train = bank.load(ctx["run"], "train")["obs"]
-        ga = train[:, gate] if layer == "input" else forward(pol, train)[1][layer][:, gate]
-        on = ga > analysis.fire_threshold(ga)
-        gate_norm = float(ga[on].mean()) if on.any() else float("nan")
+        gate_norm = gate_typical_activity(train[:, gate] if layer == "input" else forward(pol, train)[1][layer][:, gate])
         if not (np.isfinite(gate_norm) and gate_norm > 0):
             raise SystemExit(f"gate {args.gate} is never on in the train states (typical activity {gate_norm}); pick another gate")
     s = seeds(ctx, "select")
@@ -1965,61 +2045,73 @@ def group_final_eval(ctx, args):
     st = B.status(gdir)
     import hashlib
     version = f"{policy_hash(r.base)}:{hashlib.sha1((gdir / 'group.yaml').read_bytes()).hexdigest()[:8]}"
-    if version in (st.get("final_evals") or {}):
-        raise SystemExit(json.dumps({"refused": True, "why": "final-eval already ran for this group version; "
-                                     "the held-out result stands. Extend the group to make a new version."}))
+    prev = (st.get("final_evals") or {}).get(version)
+    # after a final-eval of this version, only cards (and members) with no held-out result yet are evaluated: each card
+    # gets exactly one held-out evaluation, and the ones already evaluated are never re-run
+    todo = [(c, mn, mech) for c in B.cards(gdir) for mn, mech in (c.get("mechanism") or {}).items()
+            if mech.get("verified") and not (prev is not None and mn in (c.get("held_out") or {}))]
+    if prev is not None and not todo:
+        raise SystemExit(json.dumps({"refused": True, "why": "final-eval already ran for this group version and every "
+                                     "verified card has its held-out result; the held-out result stands. Extend the "
+                                     "group to make a new version."}))
     rows = []
-    for c in B.cards(gdir):
-        for mn, mech in (c.get("mechanism") or {}).items():
-            if not mech.get("verified"):
-                continue
-            if _is_new_unit(c):
-                test, failed = _unit_design(ctx, r.base, gdir, c["op"], c.get("intended") or mech.get("intended"),
-                                            "test", allow_test=True)
-                keys = ("mcc", "off_target", "on_target", "share_on", "states")
-                nums = {"passed": not failed, "failed": failed, "test": B._plain({k: test[k] for k in keys}),
-                        "val": {k: ((mech.get("checks") or {}).get("val") or {}).get(k) for k in keys},
-                        "how": "the design check (detector vs the intended condition) on the test states; no rollouts"}
-                card = B.load_card(gdir, c["id"])
-                card.setdefault("held_out", {})[mn] = nums
-                B.write_yaml(B.card_path(gdir, c["id"]), card)
-                rows.append({"cand": c["id"], "member": mn, **nums})
-                continue
-            if _is_direction(c):
-                nums = _direction_held_out(ctx, r.base, c, mech)
-                card = B.load_card(gdir, c["id"])
-                card.setdefault("held_out", {})[mn] = nums
-                B.write_yaml(B.card_path(gdir, c["id"]), card)
-                rows.append({"cand": c["id"], "member": mn, **nums})
-                continue
-            ns = type("A", (), {})()
-            ns.group, ns.member, ns.unit, ns.cand = g["name"], mn, c["id"], c["id"]
-            ns.meaning = mech.get("meaning")
-            if c["kind"] == "single":
-                ns.tonic = mech["kind"] == "tonic"
-                ns.strength, ns.fires_when = mech.get("strength"), None if ns.tonic else mech.get("fires_when")
-                ns.matters_when, ns.threshold = mech.get("matters_when"), mech.get("fire_threshold")
-                res = check_mechanism(ctx, ns, test=True)
-            else:
-                ns.fires_when = mech.get("fires_when")
-                res = set_type(ctx, ns, test=True)
+    for c, mn, mech in todo:
+        if _is_new_unit(c):
+            test, failed = _unit_design(ctx, r.base, gdir, c["op"], c.get("intended") or mech.get("intended"),
+                                        "test", allow_test=True)
+            keys = ("mcc", "off_target", "on_target", "share_on", "states")
+            nums = {"passed": not failed, "failed": failed, "test": B._plain({k: test[k] for k in keys}),
+                    "val": {k: ((mech.get("checks") or {}).get("val") or {}).get(k) for k in keys},
+                    "how": "the design check (detector vs the intended condition) on the test states; no rollouts"}
             card = B.load_card(gdir, c["id"])
-            nums = _held_out_numbers(res, mech.get("checks") or {})
             card.setdefault("held_out", {})[mn] = nums
             B.write_yaml(B.card_path(gdir, c["id"]), card)
             rows.append({"cand": c["id"], "member": mn, **nums})
+            continue
+        if _is_direction(c):
+            nums = _direction_held_out(ctx, r.base, c, mech)
+            card = B.load_card(gdir, c["id"])
+            card.setdefault("held_out", {})[mn] = nums
+            B.write_yaml(B.card_path(gdir, c["id"]), card)
+            rows.append({"cand": c["id"], "member": mn, **nums})
+            continue
+        ns = type("A", (), {})()
+        ns.group, ns.member, ns.unit, ns.cand = g["name"], mn, c["id"], c["id"]
+        ns.meaning = mech.get("meaning")
+        if c["kind"] == "single":
+            ns.tonic = mech["kind"] == "tonic"
+            ns.strength, ns.fires_when = mech.get("strength"), None if ns.tonic else mech.get("fires_when")
+            ns.matters_when, ns.threshold = mech.get("matters_when"), mech.get("fire_threshold")
+            res = check_mechanism(ctx, ns, test=True)
+        else:
+            ns.fires_when = mech.get("fires_when")
+            res = set_type(ctx, ns, test=True)
+        card = B.load_card(gdir, c["id"])
+        nums = _held_out_numbers(res, mech.get("checks") or {})
+        card.setdefault("held_out", {})[mn] = nums
+        B.write_yaml(B.card_path(gdir, c["id"]), card)
+        rows.append({"cand": c["id"], "member": mn, **nums})
     st = B.status(gdir)
-    st.setdefault("final_evals", {})[version] = {"passed": sum(x["passed"] for x in rows), "of": len(rows)}
+    n_pass, n_of = sum(x["passed"] for x in rows), len(rows)
+    if prev is None:
+        st.setdefault("final_evals", {})[version] = {"passed": n_pass, "of": n_of}
+    else:            # cards added after this version's final-eval: added to its totals, listed as later
+        st["final_evals"][version] = {**prev, "passed": prev["passed"] + n_pass, "of": prev["of"] + n_of,
+                                      "later": list(prev.get("later") or []) + [
+                                          {"cards": sorted({x["cand"] for x in rows}), "passed": n_pass, "of": n_of}]}
     B.write_yaml(gdir / "status.yaml", st)
+    tot = st["final_evals"][version]
     book = B.read_yaml(gdir / "rulebook.yaml")
     if book:            # the rulebook was written before final-eval: fill in the held-out results
         for mn, mv in (book.get("members") or {}).items():
             for row in mv.get("candidates", []):
                 card = B.load_card(gdir, row["id"]) or {}
                 row["held_out"] = (card.get("held_out") or {}).get(mn)
-        book["final_eval"] = {"version": version, "passed": sum(x["passed"] for x in rows), "of": len(rows)}
+        book["final_eval"] = {"version": version, "passed": tot["passed"], "of": tot["of"]}
         B.write_yaml(gdir / "rulebook.yaml", book)
-    B.decision(gdir, f"final-eval ran for group version {version}: {sum(x['passed'] for x in rows)}/{len(rows)} held out")
+    B.decision(gdir, f"final-eval ran for group version {version}: {n_pass}/{n_of} held out"
+               + (f" (cards with no held-out result yet: {sorted({x['cand'] for x in rows})}; this version now "
+                  f"{tot['passed']}/{tot['of']})" if prev is not None else ""))
     return {"version": version, "passed": sum(x["passed"] for x in rows), "of": len(rows), "rows": rows,
             "next": "report these as they are; edits: write edits/<name>/request.yaml, then request-check"}
 
@@ -2229,8 +2321,10 @@ def plan_check(ctx, args):
     redef = request_redefines(req)
     checks = {}
     by_card = {}
+    owners = {}
     for i, o in enumerate(ops):
         owner = _owner(o, plan, cs)
+        owners[id(o)] = owner
         label = f"op{i}:{o['op']}:{o.get('card') or o['layer'] + '.n' + str(o.get('unit'))}"
         if not owner:
             checks[label] = B.chk(None, "comes from a card (plan.cards, or the op's `card` field for shift, add_unit and "
@@ -2257,7 +2351,11 @@ def plan_check(ctx, args):
                 checks[f"redefined:{n}"] = B.chk({"card": owner, "dose": c_row.get("value"), **val},
                                                  "information: redefined by the request, not gated (dose curve, select "
                                                  "episodes)", True)
-    size, size_ok = plan_size(r.base, ops, cs, by_card)
+    # a shift gated by U.<name> runs with that unit's add_unit op (from the plan, else its card; at amount 0 where the
+    # unit's own op is not part of the run)
+    full = with_gate_units(gdir, task, r.base, ops, ops, ctx.get("root"))
+    runs = {cid: with_gate_units(gdir, task, r.base, cops, ops, ctx.get("root")) for cid, cops in by_card.items()}
+    size, size_ok = plan_size(r.base, full, cs, by_card)
     checks["size"] = B.chk(size, "<= 5 scaled/biased units (more only for one coupled set); shift, add_unit and "
                                  "flip_input ops touch no hidden unit's own weights and are not limited by the 5-unit "
                                  "rule (their size is checked against the card's safe range)",
@@ -2271,7 +2369,7 @@ def plan_check(ctx, args):
     if len(by_card) > 1:
         s = seeds(ctx, "select")
         base = r.stats(s)
-        sts = r.many_edits(s, list(by_card.values()) + [ops])
+        sts = r.many_edits(s, list(runs.values()) + [full])
         singles, comb = [B.effects(base, x, nm) for x in sts[:-1]], B.effects(base, sts[-1], nm)
         dirs = {c["member"]: c.get("direction") for c in req.get("change", [])}
         for mn in changed:
@@ -2283,6 +2381,12 @@ def plan_check(ctx, args):
             if record_comb:
                 pred[f"{mn}__from_combined_run"] = comb[mn]
                 corrected[mn] = comb[mn]
+    # shifts gated by different units: a shift must not move another gate (its edit would leak into that gate's
+    # situation and the result would depend on op order)
+    xt = gate_crosstalk(task, r.base, full, lambda: bank.load(ctx["run"], "train")["obs"],
+                        lambda o: owners.get(id(o)), float(T.get("gate_crosstalk_max", 0.05)))
+    checks.update(xt)
+    checks["order_independent"] = order_independent(r.base, full)
     # the prediction (the corrected one where the combined run was recorded) reaches the goal: the same direction
     # and tolerance edit-check uses
     reach = rulebook_reach(gdir)
@@ -2310,6 +2414,9 @@ def plan_check(ctx, args):
     nxt = (f"edit-check --group {g['name']} --name {args.name}" if passed else
            "outside a safe range or not additive: re-plan from the dose curves, or go back to sensitivity; "
            "if nothing reaches the goal safely, tell the user the largest safe change")
+    leaks = [checks[f]["value"]["why"] for f in fails if f.startswith("gate_crosstalk:")]
+    if leaks:
+        nxt = "; ".join(leaks) + "; also " + nxt
     if not passed and any(f.startswith("goal:") for f in fails):
         nxt = ("the plan can't reach the goal: re-plan from the dose curves, or tell the user the largest safe change ("
                + ", ".join(f"{f[len('goal:'):]}: {checks[f]['value']['largest_safe_change']}"
@@ -2318,6 +2425,99 @@ def plan_check(ctx, args):
     B.record(gdir, "7_plan", passed, checks, nxt, {"edit": args.name})
     return {"passed": passed, "failed": fails, "checks": checks, "next": nxt,
             **({"corrected_prediction": corrected} if corrected else {}), "plan_check_record": str(d / "plan_check.yaml")}
+
+
+ORDER_REL_TOL = 1e-6     # plan-check order_independent (information only): the plan's "within 1e-6 relative"
+
+
+def _gate_name(task, layer, key):
+    if isinstance(key, str):
+        return key
+    return _input_name(task, key) if layer == "input" else f"n{key}"
+
+
+def gate_crosstalk(task, pol, ops, load_train, owner_of, limit):
+    """plan-check `gate_crosstalk:<card>` for every shift gated by a unit g when the plan's shifts use other gates
+    too: for each other gate h of the same layer, |the shift vector's component on h x the op's effective amount
+    (amount / gate_norm)| / h's typical on-activity (train states; the same number as sensitivity's gate_norm) must be
+    <= `limit` (gate_crosstalk_max). {} when the plan has fewer than two gates."""
+    shifts = [o for o in ops if o.get("op") == "shift" and o.get("gate") is not None]
+    gates = []
+    for o in shifts:
+        if (o["layer"], o["gate"]) not in gates:
+            gates.append((o["layer"], o["gate"]))
+    if len(gates) < 2:
+        return {}
+    train = load_train()
+    # every added unit present (amount 0: only detectors), so U.<name> gates resolve and vectors are padded
+    edited = edit.apply(pol, [{**o, "amount": 0.0} for o in ops if o.get("op") == "add_unit"])[0]
+    acts = {}
+
+    def typical(layer, key):
+        if isinstance(key, str):
+            if "U" not in acts:
+                acts["U"] = forward(edited, train)[1]
+            return gate_typical_activity(edit.unit_activity(edited, acts["U"], key))
+        if layer == "input":
+            return gate_typical_activity(train[:, key])
+        if "base" not in acts:
+            acts["base"] = forward(pol, train)[1]
+        return gate_typical_activity(acts["base"][layer][:, key])
+    typ = {gk: typical(*gk) for gk in gates}
+    out = {}
+    for i, o in enumerate(shifts):
+        L, g = o["layer"], o["gate"]
+        v = edit.dense_vector(edited, o)
+        eff = edit.effective_amount(o)
+        rows = out.setdefault(f"gate_crosstalk:{o.get('card') or owner_of(o) or f'{L}.gate.{g}'}", {})
+        for (Lh, h) in gates:
+            if Lh != L or h == g:
+                continue
+            comp = float(sum(sg * v[j] for j, sg in edit.ref(edited, L, h)))
+            ratio = abs(comp * eff) / typ[(Lh, h)]
+            name = _gate_name(task, L, h)
+            if name not in rows or ratio > rows[name]["ratio"]:
+                rows[name] = {"component": comp, "effective_amount": eff, "typical_on_activity": typ[(Lh, h)],
+                              "ratio": ratio}
+    checks = {}
+    for label, rows in out.items():
+        bad = {n: x for n, x in rows.items() if not x["ratio"] <= limit}
+        value = {**rows, "max": max((x["ratio"] for x in rows.values()), default=0.0)}
+        if bad:
+            zero = [n for n in bad if not n.startswith("U.")]
+            value["why"] = "; ".join(
+                f"the shift moves the other gate {n} (component {x['component']:.4g} x effective amount "
+                f"{x['effective_amount']:.4g} / its typical on-activity {x['typical_on_activity']:.4g} = "
+                f"{x['ratio']:.4g} > gate_crosstalk_max {limit})" for n, x in bad.items()) + (
+                f": its edit leaks into {', '.join(bad)}'s situation and the result depends on op order; zero those "
+                f"units in the direction (`probe ... --zero-units {','.join(zero) if zero else 'nH,...'}`) or gate on "
+                f"dedicated detector units")
+        checks[label] = B.chk(value, f"|component on each other gate x effective amount| / that gate's typical "
+                                     f"on-activity <= gate_crosstalk_max {limit}", not bad)
+    return checks
+
+
+def order_independent(pol, ops):
+    """plan-check `order_independent` (information, always ok): the ops applied in reverse order (added units first,
+    in their own order, so the appended unit indices match) give the same weights within ORDER_REL_TOL relative;
+    records the largest difference."""
+    adds = [o for o in ops if o.get("op") == "add_unit"]
+    rest = [o for o in ops if o.get("op") != "add_unit"]
+    need = f"information: the ops applied in reverse order give the same weights (within {ORDER_REL_TOL} relative)"
+    try:
+        a = edit.apply(pol, ops)[0].state_dict()
+        b = edit.apply(pol, adds + rest[::-1])[0].state_dict()
+    except (ValueError, KeyError, IndexError) as ex:
+        return B.chk({"error": str(ex)}, need, True)
+    mabs = mrel = 0.0
+    for k in a:
+        if not a[k].numel():
+            continue
+        d = float((a[k].double() - b[k].double()).abs().max())
+        scale = float(a[k].double().abs().max())
+        mabs, mrel = max(mabs, d), max(mrel, d / scale if scale > 0 else d)
+    return B.chk({"max_abs_difference": mabs, "max_relative_difference": mrel,
+                  "within_tolerance": mrel <= ORDER_REL_TOL}, need, True)
 
 
 def _plan_sha1(d):
@@ -2379,6 +2579,8 @@ def edit_check(ctx, args):
     req, plan = B.read_yaml(d / "request.yaml"), B.read_yaml(d / "plan.yaml")
     ops = resolve_ops(task, plan["ops"], ctx["run"], ctx.get("root"))
     pol = r.base
+    # a shift gated by U.<name> whose add_unit op the plan leaves out: the group's U.<name> card at amount 0
+    ops = with_gate_units(gdir, task, pol, ops, ops, ctx.get("root"))
     s = seeds(ctx, "val_rollouts")
     nm = names(g)
     base, new = r.stats(s), r.stats(s, None, ops)

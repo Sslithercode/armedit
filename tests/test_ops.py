@@ -72,7 +72,7 @@ def _options(p):
 
 # params added after the old parser (docs/superpowers/plans/2026-12-11-armedit-method-fixes.md): optional, default
 # None (today's behaviour), appended after the old ones
-NEW_PARAMS = {"design-unit": ["reuse_scope"]}
+NEW_PARAMS = {"design-unit": ["reuse_scope"], "probe": ["zero_units"]}
 
 
 def test_command_table_matches_old_parser():

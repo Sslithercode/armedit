@@ -184,7 +184,7 @@ def encoding_direction(A, y, kind):
 
 
 def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, seed=0, scope=None, min_r2=0.9,
-          keep_fixed=None, inputs=None):
+          keep_fixed=None, inputs=None, zero_units=None):
     """Is `variable` readable from `layer` (probe vs best single neuron), and is it USED
     (removing / steering its encoding direction vs random directions)? `layer` may be "input" (the raw
     observation). `scope`: a condition; fit and test only on states where it holds.
@@ -197,7 +197,9 @@ def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, s
     while it drifts) has a lower R^2 and is left out.
     A keep_fixed entry may also be an INPUTS name (`inputs`: the task's input names) or an arithmetic expression of
     variables and inputs (`c_rot-q_rot`: + - * /, unary minus, numbers, parentheses; see armedit.expressions),
-    recorded verbatim; anything else raises ValueError before any work."""
+    recorded verbatim; anything else raises ValueError before any work.
+    `zero_units`: unit indices of `layer` whose entries in the shift vector (`vector` and `vector_all`) are set to 0
+    (e.g. other gates a gated shift must not move); recorded as `zero_units`."""
     fn, kind = variables[variable]
     cov_names = [v for v in (keep_fixed or []) if v != variable]
     if cov_names:
@@ -246,6 +248,13 @@ def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, s
     r2_unit = np.where(ss > 1e-12, 1 - (resid ** 2).sum(0) / np.maximum(ss, 1e-12), 0.0)
     per_unit = coef[1]                                                     # change per +1 variable, others fixed
     keep = (r2_unit >= min_r2) & (ss > 1e-12)
+    zero = sorted({int(u) for u in zero_units or []})
+    bad = [u for u in zero if not 0 <= u < A_tr.shape[1]]
+    if bad:
+        raise ValueError(f"zero_units {bad} outside {layer} ({A_tr.shape[1]} units)")
+    if zero:
+        per_unit = per_unit.copy()
+        per_unit[zero] = 0.0
     per_unit_kept = np.where(keep, per_unit, 0.0)
     mu = A_tr.mean(0)
     rm = lambda v: [{"layer": layer, "op": "remove", "vector": np.asarray(v).tolist(), "mean": mu.tolist()}]
@@ -276,6 +285,8 @@ def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, s
             "states": {"train": int(len(train_obs)), "val": int(len(val_obs))}, "scope": scope,
             "direction_spec": rm(u),
             "shift_units_kept": int(keep.sum()), "min_r2": min_r2, "keep_fixed": cov_names,
+            **({"zero_units": zero} if zero else {}),
             "shift_vector": {"layer": layer, "variable": variable, "scope": scope, "per": f"+1 {variable}",
-                             "min_r2": min_r2, "keep_fixed": cov_names, "vector": per_unit_kept.tolist(), "vector_all": per_unit.tolist(),
+                             "min_r2": min_r2, "keep_fixed": cov_names, **({"zero_units": zero} if zero else {}),
+                             "vector": per_unit_kept.tolist(), "vector_all": per_unit.tolist(),
                              "r2": r2_unit.tolist(), "mean": mu.tolist()}}

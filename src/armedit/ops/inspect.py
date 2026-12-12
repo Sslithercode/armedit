@@ -209,16 +209,22 @@ def cmd_probe(ctx, args):
                     compile_expr(k, table)
                 except ValueError as ex:
                     sys.exit(f"--keep-fixed: {ex}")
+    layer = args.layer or pol.hidden_names[-1]
+    zero_units = _zero_units(task, pol, layer, getattr(args, "zero_units", None))
     out = analysis.probe(pol, bank.load(rd, "train")["obs"], bank.load(rd, "val")["obs"], task.variables,
-                         args.layer or pol.hidden_names[-1], args.variable, scope=args.scope, min_r2=args.min_r2,
-                         keep_fixed=keep_fixed, inputs=list(task.inputs))
+                         layer, args.variable, scope=args.scope, min_r2=args.min_r2,
+                         keep_fixed=keep_fixed, inputs=list(task.inputs),
+                         **({"zero_units": zero_units} if zero_units else {}))
     spec = out.pop("direction_spec")
     shift = out.pop("shift_vector")
     (rd / "results").mkdir(exist_ok=True)
     # one file per probe setting: probes of one variable with another scope / keep-fixed / min_r2 don't overwrite it
-    settings = json.dumps([args.scope, keep_fixed, args.min_r2])
+    settings = json.dumps([args.scope, keep_fixed, args.min_r2] + ([zero_units] if zero_units else []))
     tag = f"{out['layer']}-{args.variable}-{hashlib.sha1(settings.encode()).hexdigest()[:8]}"
-    out["settings"] = {"scope": args.scope, "keep_fixed": keep_fixed, "min_r2": args.min_r2, "tag": tag}
+    out["settings"] = {"scope": args.scope, "keep_fixed": keep_fixed, "min_r2": args.min_r2,
+                       **({"zero_units": zero_units} if zero_units else {}), "tag": tag}
+    if zero_units:
+        out["zero_units"] = zero_units
     (rd / "results" / f"direction-{tag}.json").write_text(json.dumps(spec))
     (rd / "results" / f"shift-{tag}.json").write_text(json.dumps(shift))
     out["direction_spec_file"] = str(rd / "results" / f"direction-{tag}.json")
@@ -241,6 +247,8 @@ def cmd_probe(ctx, args):
                     scope=args.scope, direction_file=_stored_path(f, ctx.get("root")))
         if keep_fixed:
             card["keep_fixed"] = keep_fixed
+        if zero_units:
+            card["zero_units"] = zero_units
         mech = card.get("mechanism") or {}
         mech[args.member] = {"kind": "direction", "meaning": args.meaning,
                              "verified": bool(out["used_beyond_random"]),
@@ -253,6 +261,31 @@ def cmd_probe(ctx, args):
         out["saved_card"] = str(B.card_path(gdir, args.cand))
         out["saved"] = {"card": args.cand, "direction_file": card["direction_file"]}
     return emit(ctx, "probe", out, tag)
+
+
+def _zero_units(task, pol, layer, raw):
+    """--zero-units "nA,nB" (indices, nK; on the input layer also INPUTS names) -> sorted unit indices of `layer`."""
+    if not raw:
+        return None
+    n = pol.layers[0].in_features if layer == "input" else pol.layers[pol.hidden_names.index(layer) + 1].in_features
+    out = set()
+    for k in str(raw).split(","):
+        k = k.strip()
+        if not k:
+            continue
+        if k.lstrip("-").isdigit():
+            i = int(k)
+        elif k.startswith("n") and k[1:].isdigit():
+            i = int(k[1:])
+        elif layer == "input" and k in task.inputs:
+            i = task.inputs.index(k)
+        else:
+            sys.exit(f"--zero-units: unknown unit {k!r} on layer {layer} (use nK or an index"
+                     + (", or an input name)" if layer == "input" else ")"))
+        if not 0 <= i < n:
+            sys.exit(f"--zero-units: unit {k!r} is outside {layer} ({n} units)")
+        out.add(i)
+    return sorted(out) or None
 
 
 def _stored_path(f, root):

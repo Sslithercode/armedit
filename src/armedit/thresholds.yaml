@@ -44,3 +44,5 @@ unit_min_mcc: 0.9            # step 3 for new units (design-unit): the new unit 
 unit_max_off_target: 0.01    # design-unit: at most this share of the states where the intended condition is false have s > 0.01
 existing_detector_auc: 0.95  # design-unit (reuse before adding): an existing unit of the layer whose single-unit AUC for the
                              # intended condition reaches this already detects it: gate on it instead (or --force-reason)
+gate_crosstalk_max: 0.05     # step 7 (plan-check): a shift gated by one unit moves each OTHER gate of the plan by at most
+                             # this share of that gate's typical on-activity (|component x effective amount| / typical)
