@@ -74,12 +74,21 @@ def context(task, workspace, run=None, argv=None):
     t.base, version = None, None
     try:
         stack, base = versions.run_base(rd, t.load_policy)
+    except ValueError as e:              # a hand-edited stack.yaml (an active version that names no prefix, ...)
+        raise SystemExit(f"this run's stack ({versions.versions_dir(rd) / 'stack.yaml'}) can't be read: {e}") from None
     except FileNotFoundError:
         if (versions.versions_dir(rd) / "stack.yaml").exists():
             raise
         stack = None                 # no policy yet (a workspace task not trained yet): nothing to version
     if stack is not None:
-        _, version, path = versions.effective_policy(rd, base, stack)
+        b = versions.base_id(base)
+        if b != stack.base:
+            raise SystemExit(f"this run's stack was built on base {stack.base}; the task's policy is now {b} "
+                             f"(retrained?). Move {versions.versions_dir(rd)}/ aside or use a new run.")
+        try:
+            _, version, path = versions.effective_policy(rd, base, stack)
+        except ValueError as e:
+            raise SystemExit(f"this run's active version can't be built: {e}") from None
         t.base = path.resolve()
     # root: where relative file paths stored in run files are read from (None: the current folder, the
     # compatibility path)

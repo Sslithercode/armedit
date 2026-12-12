@@ -1951,6 +1951,9 @@ def group_rulebook(ctx, args):
                                        **({"failure_mode": True} if cid in failure else {})},
                                       "mechanism + coupling + sensitivity, a recorded gap, or a failure-mode verdict",
                                       (c.get("mechanism") and c.get("coupling") and c.get("sensitivity")) or cid in gap_names)
+    # "version" here is the run's active version id (v-..., armedit.versions: base + enabled edit layers) the
+    # rulebook was measured on. It is not final_eval.version (written by group_final_eval below): that one is the
+    # *group* version (policy hash + group.yaml hash), the key of status.yaml final_evals.
     book = {"group": g["name"], "weights": policy_hash(pol), "version": ctx.get("version"), "members": {}, "subsets": B.read_yaml(gdir / "subsets.yaml", {}),
             "gaps": [x for x in gaps if x.get("kind") != "failure_mode"],
             # units whose switch-off moves a member only by breaking the task: failure modes, not edit handles
@@ -2987,6 +2990,9 @@ def edit_accept(ctx, args):
         B.decision(gdir, f"accepted edit {args.name} although its edit-check failed {verdict.get('failed')}: "
                          f"{args.force_reason}")
     stack = versions.Stack.load(ctx["run"])
+    if stack.checked_out():
+        raise SystemExit(f"edit-accept: {stack.checked_out()}; layers are added on top of the head only (linear "
+                         f"history)")
     if lay.get("parent") != stack.active:
         raise SystemExit(f"the stack moved since edit-check; re-run edit-check (the edit was checked on "
                          f"{lay.get('parent')}, the active version is {stack.active})")
@@ -3019,4 +3025,14 @@ def show_status(ctx, args):
                                 **({"weak": v["weak_checks"]} if v.get("weak_checks") else {}),
                                 **({"info": v["info"]} if v.get("info") else {})}
                             for k, v in st.get("checkpoints", {}).items()},
-            "final_evals": st.get("final_evals"), "stale_cards": stale, "weights": cur, "version": ver}
+            "final_evals": st.get("final_evals"), "stale_cards": stale, "weights": cur, "version": ver,
+            "unverified_layers": _unverified_layers(ctx)}
+
+
+def _unverified_layers(ctx):
+    """The active version's enabled layers marked unverified (the layers below them changed; `verify --edit`)."""
+    if ctx.get("version") is None or not (versions.versions_dir(ctx["run"]) / "stack.yaml").exists():
+        return []
+    st = versions.Stack.load(ctx["run"])
+    ids = set(st.enabled_ids())
+    return [x["id"] for x in st.layers if x["id"] in ids and x.get("unverified")]

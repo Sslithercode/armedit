@@ -1,6 +1,7 @@
 """Whole-network edit commands (unchanged from the original research CLI): edit-screen, edit-check (with
 --group: step 8 of the behavior-group workflow), edit-undo."""
 
+import copy
 import json
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import analysis, bank, edit, sideeffects, workflow
+from .. import behavior as B
 from ..policy import load_torch, save_torch
 from ..rulebook import Rulebook
 from .context import emit, runner, seeds, wf
@@ -139,20 +141,48 @@ def cmd_edit_check(ctx, args):
     return emit(ctx, "edit-check", out, args.name)
 
 
+def _layer_parent_policy(ctx, lay, name):
+    """The policy a layer candidate was checked on: the active version, or another version of the current stack
+    (rebuilt from the stack). An accepted layer is refused: it is undone with disable / revert."""
+    from .. import versions
+    parent = lay.get("parent")
+    if ctx.get("version") is None:
+        raise SystemExit(f"edit-undo: {name} is a layer edit, and this run has no versions (no policy)")
+    t = copy.copy(ctx["task"])
+    t.base = None
+    stack, base = versions.run_base(ctx["run"], t.load_policy)
+    lid = versions.edit_id(parent, lay.get("ops") or [])
+    if any(x["id"] == lid for x in stack.layers):
+        raise SystemExit(f"edit-undo: {name} is accepted (layer {lid}); an accepted layer is undone with "
+                         f"`disable --edit {lid}` or `revert --edit {lid}` (it and every later layer)")
+    if parent == ctx.get("version"):
+        return ctx["task"].load_policy()
+    try:
+        ids = versions.layers_of(ctx["run"], stack, parent)
+        if parent not in stack.versions():
+            raise ValueError(parent)
+        return versions.policy_of(ctx["run"], base, stack, ids)[0]
+    except ValueError:
+        raise SystemExit(f"edit-undo: {name} was made on {parent}, which is not a version of the current stack "
+                         f"(versions: {stack.versions()}; active {ctx.get('version')})") from None
+
+
 def cmd_edit_undo(ctx, args):
     """Undo a saved edit and check the result is the policy it was made on. An old edit keeps its weights
-    (policy_edited.pt, loaded by path); a layer edit (layer.json: ops on a parent version) is rebuilt by applying
-    its ops to the active version, which must be that parent."""
-    d = ctx["run"] / "edits" / args.name
+    (policy_edited.pt, loaded by path, compared with the active version); a layer edit (layer.json: ops on a parent
+    version) is rebuilt by applying its ops to that parent, the active version or another version of the current
+    stack. With --group: the group edit groups/<group>/edits/<name>/ (edit-check --group --save writes layer.json
+    there); an accepted layer is refused (undo it with disable / revert)."""
+    d = (B.group_dir(ctx["run"], args.group) if getattr(args, "group", None) else ctx["run"]) / "edits" / args.name
+    if not (d / "edit_log.json").exists():
+        raise SystemExit(f"edit-undo: {d} has no edit_log.json; run edit-check --save first")
     log = json.loads((d / "edit_log.json").read_text())["ops"]
     current = ctx["task"].load_policy()
     if (d / "policy_edited.pt").exists():
         edited = load_torch(d / "policy_edited.pt")
     elif (d / "layer.json").exists():
         lay = json.loads((d / "layer.json").read_text())
-        if lay.get("parent") != ctx.get("version"):
-            raise SystemExit(f"edit-undo: {args.name} was made on {lay.get('parent')}, the active version is "
-                             f"{ctx.get('version')}")
+        current = _layer_parent_policy(ctx, lay, args.name)
         edited = edit.apply(current, lay["ops"])[0]
     else:
         raise SystemExit(f"edit-undo: {d} holds neither policy_edited.pt nor layer.json; run edit-check --save first")
@@ -160,4 +190,5 @@ def cmd_edit_undo(ctx, args):
     ok = edit.identical(restored, current)
     if ok:
         save_torch(restored, d / "policy_restored.pt")
-    return emit(ctx, "edit-undo", {"restored_matches_original": ok, "saved": str(d / "policy_restored.pt") if ok else None}, args.name)
+    return emit(ctx, "edit-undo", {"restored_matches_original": ok, "saved": str(d / "policy_restored.pt") if ok else None},
+                "-".join(x for x in (getattr(args, "group", None), args.name) if x))

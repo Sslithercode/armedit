@@ -45,11 +45,20 @@ Behavior-group workflow (SKILL.md; each command writes its checkpoint to groups/
     sensitivity      step 5   dose curve, safe range, efficiency
     group-rulebook   checkpoint A; then final-eval --group G (once per group version)
     request-check    step 6;  plan-check  step 7 (--approved-by);  edit-check --group G --name N  step 8
-    edit-accept      stack an edit: the edited weights become the base for later commands
+    edit-accept      append a checked edit to the run's stack as a layer; it becomes the active version
     status           where the group is, what failed, what to do next, stale cards
     verdict          close a unit candidate as a failure mode (--kind failure_mode): off only by breaking the task
 Group steps refuse to run before their prerequisite checkpoint passes, unless --force-reason '<why>'
 (logged to decisions.md).
+
+Versions (accepted edits are layers over a frozen base; versions/stack.yaml in the run folder):
+    history          the stack: each layer's request, verdict, enabled, verified_on; the active version
+    show --edit E    one layer: ops, verdict, touched weights, whether its direction files changed
+    diff --from V [--to V]   layers added/removed and the weight tensors that differ
+    enable / disable / revert --edit E   turn layers on/off (revert: it and every later one)
+    checkout --version V     make an earlier version (a prefix of the stack) active
+    verify --edit E  re-run a layer's edit-check on the layers below it now
+    merge --out F [--force-reason R]   the active version as one weights file + F.manifest.json
 
 Every command takes --task <adapter.py> and optionally --run <dir> (default: the workspace's run folder for the
 task, or runs/<task NAME> under the current folder when there is no workspace).

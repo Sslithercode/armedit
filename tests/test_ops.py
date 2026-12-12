@@ -72,14 +72,18 @@ def _options(p):
 
 # params added after the old parser (docs/superpowers/plans/2026-12-11-armedit-method-fixes.md): optional, default
 # None (today's behaviour), appended after the old ones
-NEW_PARAMS = {"design-unit": ["reuse_scope"], "probe": ["zero_units"]}
+NEW_PARAMS = {"design-unit": ["reuse_scope"], "probe": ["zero_units"],
+              # docs/superpowers/plans/2026-12-11-armedit-versioning.md Task 3: a group edit's layer.json
+              "edit-undo": ["group"]}
+# commands added after the old parser (versioning, Task 3): new names, appended after the old ones
+NEW_COMMANDS = ["history", "show", "diff", "enable", "disable", "revert", "checkout", "verify", "merge"]
 
 
 def test_command_table_matches_old_parser():
     from armedit.ops import COMMANDS
 
     subs, helps = _subparsers(old_parser())
-    assert list(COMMANDS) == list(subs)
+    assert list(COMMANDS) == list(subs) + NEW_COMMANDS
     for name, p in subs.items():
         cmd = COMMANDS[name]
         assert cmd.help == helps[name], name
@@ -125,7 +129,7 @@ def test_run_op_returns_and_logs(tmp_path):
 def test_legacy_parser_has_the_old_subcommands():
     from armedit.cli.main import build_legacy_parser
 
-    assert list(_subparsers(build_legacy_parser())[0]) == list(_subparsers(old_parser())[0])
+    assert list(_subparsers(build_legacy_parser())[0]) == list(_subparsers(old_parser())[0]) + NEW_COMMANDS
 
 
 def test_run_op_resolves_workspace_paths_without_chdir(tmp_path, monkeypatch):

@@ -7,8 +7,12 @@ Ids (12 hex of sha256):
 Canonical JSON = json.dumps(obj, sort_keys=True, separators=(",", ":")), floats as Python floats.
 
 Files, under the run directory:
-  versions/stack.yaml           {base, [base_source, base_manifest,] layers: [{id, enabled, verified_on}], active};
-                                base_source "merged: base/current.pt" for an old run imported once (run_base)
+  versions/stack.yaml           {base, [base_source, base_manifest,] layers: [{id, enabled, verified_on,
+                                [unverified]}], active}; base_source "merged: base/current.pt" for an old run
+                                imported once (run_base); unverified: true when the layers below it changed since
+                                it was checked (mark_unverified; cleared by `verify`)
+  versions/index.json           {version: [enabled layer ids]} of every version the stack has held (so `diff` can
+                                name a version that is no longer a prefix of the stack)
   versions/layers/<id>.json     one layer: {id, parent, created, group, name, ops, request, plan, verdict,
                                 approved_by, after}; ops are self-contained (see resolve_layer_ops)
   versions/cache/<v>.pt         the effective policy of version v (disposable), with <v>.json {weights_hash}
@@ -216,6 +220,32 @@ def layer_path(run_dir, lid):
     return versions_dir(run_dir) / "layers" / f"{lid}.json"
 
 
+def index_path(run_dir):
+    return versions_dir(run_dir) / "index.json"
+
+
+def layers_of(run_dir, stack, version):
+    """The ordered enabled layer ids of `version`: a prefix of the stack, or a version it held before
+    (versions/index.json). ValueError for a version this run never had."""
+    for k, v in enumerate(stack.versions()):
+        if v == version:
+            return stack._ids(stack.layers[:k])
+    idx = index_path(run_dir)
+    known = json.loads(idx.read_text()) if idx.exists() else {}
+    if version in known and version_id(stack.base, known[version]) == version:
+        return list(known[version])
+    raise ValueError(f"unknown version {version}: not a version of this run's stack (now: {stack.versions()}; "
+                     f"held before: {sorted(set(known) - set(stack.versions()))})")
+
+
+def policy_of(run_dir, base_policy, stack, ids):
+    """(policy, version, cache path) of the base with layers `ids` applied in order (any list of this run's layers,
+    e.g. a version's or the layers below one layer): through effective_policy, so cached and checked the same way.
+    The stack itself is not changed."""
+    tmp = Stack(run_dir, stack.base, [{"id": i, "enabled": True, "verified_on": None} for i in ids])
+    return effective_policy(run_dir, base_policy, tmp)
+
+
 def _write_atomic(path, text=None, policy=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -297,11 +327,52 @@ class Stack:
 
     def save(self):
         d = {"base": self.base, **self.meta,
-             "layers": [{"id": x["id"], "enabled": bool(x["enabled"]), "verified_on": x.get("verified_on")}
+             "layers": [{"id": x["id"], "enabled": bool(x["enabled"]), "verified_on": x.get("verified_on"),
+                         **({"unverified": True} if x.get("unverified") else {})}
                         for x in self.layers],
              "active": self.active}
         _write_atomic(self.path, yaml.safe_dump(d, sort_keys=False))
+        idx = index_path(self.run_dir)
+        known = json.loads(idx.read_text()) if idx.exists() else {}
+        new = {self.version_at(k): self._ids(self.layers[:k]) for k in range(len(self.layers) + 1)}
+        if any(known.get(v) != ids for v, ids in new.items()):
+            _write_atomic(idx, json.dumps({**known, **new}, indent=1))
         return self.path
+
+    def versions(self):
+        """The versions of the stack's prefixes, in order: [version_at(0) (the base alone), ..., head]."""
+        return [self.version_at(k) for k in range(len(self.layers) + 1)]
+
+    def index(self, lid):
+        """The position of layer `lid` in the stack."""
+        for i, x in enumerate(self.layers):
+            if x["id"] == lid:
+                return i
+        raise ValueError(f"no layer {lid} in the stack; layers: {[x['id'] for x in self.layers]}")
+
+    def checked_out(self):
+        """The refusal text when an earlier version is checked out (None at the head)."""
+        if self.active == self.head():
+            return None
+        return f"an earlier version is checked out ({self.active}); `checkout --version {self.head()}` first"
+
+    def mark_unverified(self, first):
+        """The unverified rule, after the enabled flags of layers changed from position `first` on: every enabled
+        layer from `first` on whose `verified_on` is not a version of the new stack that keeps the layers below it
+        as they were (version_at(k) for some k >= its position) gets `unverified: true`; one whose verified_on is
+        such a version again (the change was undone) loses it. Returns the ids newly marked."""
+        marked = []
+        for i in range(first, len(self.layers)):
+            x = self.layers[i]
+            if not x["enabled"]:
+                continue
+            ok = x.get("verified_on") in {self.version_at(k) for k in range(i, len(self.layers) + 1)}
+            if ok:
+                x.pop("unverified", None)
+            elif not x.get("unverified"):
+                x["unverified"] = True
+                marked.append(x["id"])
+        return marked
 
     def _ids(self, layers):
         return [x["id"] for x in layers if x["enabled"]]
@@ -353,8 +424,12 @@ class Stack:
         return layer
 
     def set_enabled(self, lid, enabled):
-        """Turn a layer on or off; the active version becomes the head of the stack."""
-        self._find(lid)["enabled"] = bool(enabled)
+        """Turn a layer on or off; the active version becomes the head of the stack. Refused while an earlier version
+        is checked out (the change would silently move the active version to the head)."""
+        x = self._find(lid)
+        if self.checked_out():
+            raise ValueError(self.checked_out())
+        x["enabled"] = bool(enabled)
         self.active = self.head()
 
     def checkout(self, version):
@@ -363,8 +438,11 @@ class Stack:
             if self.version_at(k) == version:
                 self.active = version
                 return
-        raise ValueError(f"{version} is not a version of this stack; versions: "
-                         f"{sorted({self.version_at(k) for k in range(len(self.layers) + 1)})}")
+        lines = "; ".join(f"{v} ({k} layer{'s' if k != 1 else ''}: {self._ids(self.layers[:k]) or 'the base alone'})"
+                          for k, v in enumerate(self.versions()))
+        raise ValueError(f"{version} is not a version of this stack: checkout only moves along the current stack, to "
+                         f"a prefix of its layers with today's enabled flags (another set of enabled layers is made "
+                         f"with enable/disable at the head). The stack's versions: {lines}")
 
 
 # ---------------------------------------------------------------- the effective policy

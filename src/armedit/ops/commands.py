@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any, Callable
 
 from . import edits, groups, inspect
+from . import versions as ver
 from .context import OpRefused, context
 
 
@@ -141,7 +142,9 @@ _TABLE = [
          P("name", default="edit"),
          F("save")),
     _cmd("edit-undo", edits.cmd_edit_undo, "restore and verify",
-         P("name", required=True)),
+         P("name", required=True),
+         P("group", help="undo groups/<group>/edits/<name> (a group edit's layer.json, checked but not accepted) "
+                         "against the version it was checked on; an accepted layer is undone with disable / revert")),
     _grp("group-check", "step 1: validate group.yaml",
          P("confirmed_by", choices=("user", "assumed"),
            help="the user confirmed group.yaml (or 'assumed' if unattended)")),
@@ -195,6 +198,8 @@ _TABLE = [
     _grp("plan-check", "step 7: validate edits/<name>/plan.yaml",
          P("name", required=True),
          P("approved_by", choices=("user", "assumed"))),
+    # the help text is the original CLI's (tests/test_ops.py compares it); edit-accept now appends the edit to the
+    # run's stack as a layer (armedit.versions), which becomes the active version
     _grp("edit-accept", "make a checked edit the new base (stacked edits)",
          P("name", required=True)),
     _grp("status", "where the group is and what to do next"),
@@ -204,6 +209,31 @@ _TABLE = [
            help="failure_mode: its switch-off moves the member only by breaking the task (success falls); not an edit handle"),
          P("reason", required=True, help="the evidence, e.g. 'off in scope: success -0.5, place_dx +3.6 cm'"),
          P("member", help="comma-separated members it was a candidate for (default: all it was localized for)")),
+    # versions (docs/superpowers/specs/2026-12-11-armedit-versioning-design.md): accepted edits as layers
+    _cmd("history", ver.cmd_history, "the run's stack of edit layers: request, verdict, enabled, verified_on; the "
+                                     "active version"),
+    _cmd("show", ver.cmd_show, "one edit layer: request, ops, verdict, touched weights, direction-file provenance",
+         P("edit", required=True, help="layer id (e-..., or a unique prefix)")),
+    _cmd("diff", ver.cmd_diff, "layers added/removed between two versions and the weight tensors that differ",
+         P("from", required=True, help="version id (v-...)"),
+         P("to", help="version id (default: the active version)")),
+    _cmd("enable", ver.cmd_enable, "turn an edit layer on (the active version changes; later layers may become "
+                                   "unverified)",
+         P("edit", required=True, help="layer id (e-..., or a unique prefix)")),
+    _cmd("disable", ver.cmd_disable, "turn an edit layer off (refused while enabled later layers need a unit it "
+                                     "adds; later layers become unverified)",
+         P("edit", required=True, help="layer id (e-..., or a unique prefix)")),
+    _cmd("revert", ver.cmd_revert, "turn off an edit layer and every later layer (back to the state before it)",
+         P("edit", required=True, help="layer id (e-..., or a unique prefix)")),
+    _cmd("checkout", ver.cmd_checkout, "make an earlier version (a prefix of the stack) active",
+         P("version", required=True, help="version id (v-...): `history` lists the stack's versions")),
+    _cmd("verify", ver.cmd_verify, "re-run a layer's edit-check on the layers below it now; on pass it is verified "
+                                   "on the active version",
+         P("edit", required=True, help="layer id (e-..., or a unique prefix)"),
+         P("random", int, default=10, help="random edits of the same shape (as edit-check)")),
+    _cmd("merge", ver.cmd_merge, "write the active version as one weights file (a merged edit) + <file>.manifest.json",
+         P("out", required=True, help="the weights file to write"),
+         P("force_reason", help="merge although enabled layers are unverified (recorded in the manifest)")),
 ]
 
 COMMANDS: dict[str, Command] = {c.name: c for c in _TABLE}
