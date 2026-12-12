@@ -190,3 +190,69 @@ variable); the agent never looked for such units and built new ones instead.
 - [ ] **Step 3: Report** the before/after verdicts in the task report. No commit (scratch only).
 - [ ] **Step 4 (needs the user's OK, paid):** re-run the fresh agent on the same request with the updated skill,
   and compare.
+
+---
+
+## Fix round 2 (from the second fresh-agent run, 2026-12-11)
+
+**Evidence:** the re-run (workspace `scratchpad/agent_corner2/ws`, report.md there) passed edit-check with red
++2.34/−2.17 cm (request shrunk to 2 cm after plan-check refused 3 cm), blue +3.25/−3.12 cm, outcomes unchanged. It
+found n198/n35 but hit the tool problems below. Same global constraints as above (goldens exact except
+`checks.undo_exact.value`; any other golden difference: stop and report; commands keep names/params/defaults).
+
+### Task 5: Crashes and missing checks
+
+**Files:** `src/armedit/workflow.py` (plan-check `by_card` runs, coupling, final-eval), `src/armedit/analysis.py` /
+`src/armedit/ops/inspect.py` (probe `--zero-units`), `src/armedit/thresholds.yaml`; test `tests/test_fix_round2.py`.
+
+**Interfaces:**
+- **U-gated shifts everywhere.** Every place that runs a subset of a plan's ops (plan-check per-card runs and
+  additivity, edit-check cards-hold, anything else using `by_card`) includes the `add_unit` op of each `U.<name>`
+  gate the subset's shifts use (from the plan's op list, else the group's `U.<name>` card, at amount 0 when the
+  unit's own op isn't in the subset). No more `ValueError: no added unit 'U.x'`.
+- **Detector-only cards (amount 0).** `coupling --cand U.x` on a unit whose default amount is 0 records
+  `not_applicable: "pure detector: amount 0 changes nothing downstream (silent_check)"` and the group checkpoints
+  treat that card's coupling/sensitivity as not applicable (like `mark_unit_free` does for steps 2/2b), instead of
+  refusing with "nothing to measure".
+- **Gate crosstalk.** plan-check adds `gate_crosstalk:<card>` for every shift gated by a unit g when the plan has
+  other gates: the shift vector's component on each other gate unit h, times the op's effective amount, divided by
+  h's typical on-activity (from the bank), must be ≤ `gate_crosstalk_max` (new thresholds.yaml key, 0.05). Fail
+  text: "the shift moves the other gate h (…): its edit leaks into h's situation and the result depends on op order;
+  zero those units in the direction (`probe ... --zero-units nH,...`) or gate on dedicated detector units".
+  Also `order_independent` (info, ok always): applying the ops in reverse order gives the same weights within 1e-6
+  relative (record the max difference).
+- **probe `--zero-units nA,nB`** (optional, default none): those units' entries in the shift vector are set to 0
+  before saving; recorded in the result, card and the settings hash.
+- **final-eval for new cards.** After a group's final-eval, cards added later can be held-out tested:
+  `final-eval` evaluates only the cards with no held-out result yet (each card still gets exactly one held-out
+  evaluation) instead of refusing; cards already evaluated are never re-run.
+
+- [ ] Tests (fail first): `test_plan_check_u_gated_shift_runs`, `test_cards_hold_u_gated`,
+  `test_coupling_pure_detector_not_applicable`, `test_gate_crosstalk_fails_and_passes`,
+  `test_order_independent_recorded`, `test_probe_zero_units`, `test_final_eval_new_cards_only`.
+- [ ] Implement; full suite once; commit `fix: U-gated subsets, pure-detector cards, gate crosstalk check, final-eval for new cards`.
+
+### Task 6: Reporting and smaller fixes
+
+**Files:** `src/armedit/workflow.py`, `src/armedit/behavior.py` (`safe`), `src/armedit/ops/inspect.py`,
+`skill/arm-edit-agent/SKILL.md`, `skill/arm-edit-agent/references/tools.md`; test `tests/test_fix_round2.py`.
+
+**Interfaces:**
+- request-check output includes `checks` (each check's value and ok, e.g. the `reach:<m>` values) — unless a
+  golden covers request-check output; then put them under `next`/a new results file and say so.
+- edit-check `beats_random:<member>` for every requested member after the first (same rule as `beats_random`,
+  which keeps its key and value for the first member, so goldens stay exact).
+- One-sided safety: in dose-curve / edit safety, an outcome that is *good* when higher (success, return) only
+  counts as unsafe when it drops; bad outcomes only when they rise. (Check `B.safe` and the keep tolerance:
+  `keep` metrics stay two-sided only when the request asks to keep them unchanged.) Golden difference = stop.
+- `probe --variable` accepts a condition (`carry_red == 1 and grip_to_left_bin < 0.08`) as a 0/1 variable;
+  an unknown name gives an error listing the variables, not a traceback.
+- design-unit reuse check also checks within the detector's own `gate` (e.g. `holding` → within `holding == 1`).
+- probe: when the kept units' shift vector moves almost nothing (norm of kept part < 10% of the full partial-slope
+  vector), output a `hint` to lower `--min-r2` (e.g. 0 on hidden layers).
+- request-check output notes `"reach is per member; reaching several members together is checked at plan-check"`.
+- Skill: gating on existing units can leak between situations (gate crosstalk check; `--zero-units` or dedicated
+  detector units); pure-detector units need no coupling; final-eval tests new cards; `--min-r2 0` for hidden-layer
+  directions when the default moves nothing.
+
+- [ ] Tests (fail first) for each bullet; full suite once; commit `fix: request-check shows checks, per-member beats_random, one-sided safety, probe conditions`.
