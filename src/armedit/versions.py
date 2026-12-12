@@ -1,0 +1,363 @@
+"""Versions: accepted edits as layers over a frozen base (docs/superpowers/specs/2026-12-11-armedit-versioning-design.md).
+
+Ids (12 hex of sha256):
+  base:<..>  the base policy's weights (state_dict tensors in key order) and its added-unit names;
+  e-<..>     an edit layer: its parent version id + the canonical JSON of its resolved ops;
+  v-<..>     a version: the base id + the ordered ids of the enabled layers (none: still a v- id).
+Canonical JSON = json.dumps(obj, sort_keys=True, separators=(",", ":")), floats as Python floats.
+
+Files, under the run directory:
+  versions/stack.yaml           {base, layers: [{id, enabled, verified_on}], active}
+  versions/layers/<id>.json     one layer: {id, parent, created, group, name, ops, request, plan, verdict,
+                                approved_by, after}; ops are self-contained (see resolve_layer_ops)
+  versions/cache/<v>.pt         the effective policy of version v (disposable), with <v>.json {weights_hash}
+
+The effective policy of a version is the base with each enabled layer's ops applied in order by `edit.apply`
+(unchanged), so it equals today's edits bit for bit. History is linear: `checkout` makes an earlier version (a
+prefix of the stack) active; `append` adds a layer on top of the active head.
+"""
+
+import copy
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+from . import edit
+from .policy import load_torch, save_torch
+
+
+# ---------------------------------------------------------------- ids
+
+def _np_default(x):
+    if isinstance(x, np.integer):
+        return int(x)
+    if isinstance(x, np.floating):
+        return float(x)
+    if isinstance(x, np.ndarray):
+        return x.tolist()
+    if isinstance(x, Path):
+        return x.as_posix()
+    raise TypeError(f"not JSON serializable: {type(x).__name__}")
+
+
+def plain(obj):
+    """`obj` as plain JSON data (numpy numbers -> Python, tuples -> lists, dict keys -> strings): what a layer
+    file holds after a round trip, so ids computed before and after saving agree."""
+    return json.loads(json.dumps(obj, default=_np_default))
+
+
+def canonical(obj):
+    return json.dumps(plain(obj), sort_keys=True, separators=(",", ":"))
+
+
+def _h12(s):
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()[:12]
+
+
+def base_id(policy):
+    """"base:" + 12 hex of sha256 over the state_dict tensors' bytes (in key order) and the added-unit names."""
+    h = hashlib.sha256()
+    for t in policy.state_dict().values():
+        h.update(t.detach().cpu().contiguous().numpy().tobytes())
+    names = {L: sorted(d) for L, d in (getattr(policy, "added_units", None) or {}).items() if d}
+    h.update(canonical(names).encode("utf-8"))
+    return "base:" + h.hexdigest()[:12]
+
+
+def edit_id(parent_version, ops):
+    """"e-" + 12 hex: the same resolved ops on the same parent version always get the same id."""
+    return "e-" + _h12(str(parent_version) + canonical(ops))
+
+
+def version_id(base, layer_ids):
+    """"v-" + 12 hex of the base id and the ordered enabled layer ids (with no layers it is still a v- id)."""
+    return "v-" + _h12(str(base) + "".join(layer_ids))
+
+
+# ---------------------------------------------------------------- resolved (self-contained) ops
+
+def _sha256_file(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def _rel(path, root):
+    """The file path as stored in the layer: relative to the workspace root when it lies under it."""
+    p = Path(path)
+    if root is not None and p.is_absolute():
+        try:
+            return p.resolve().relative_to(Path(root).resolve()).as_posix()
+        except ValueError:
+            pass
+    return p.as_posix()
+
+
+def _vector_file(op):
+    """The {"file": ...} an op's vector reads (a shift's vector, an add_unit shift action's vector), or None."""
+    if op.get("op") == "add_unit":
+        sh = (op.get("action") or {}).get("shift")
+        v = sh.get("vector") if isinstance(sh, dict) and "vector" in sh else sh
+    else:
+        v = op.get("vector")
+    return v["file"] if isinstance(v, dict) and "file" in v else None
+
+
+def _source(file, root):
+    return {"file": _rel(file, root), "sha256": _sha256_file(edit.at_base(file, root))}
+
+
+def resolve_layer_ops(policy, ops, task, root, run=None, gdir=None):
+    """Self-contained ops for a layer file: names turned into indices (INPUTS, ACTIONS, nK) and {"file": ...}
+    vectors inlined as float lists, by the same code edit-check uses (`workflow.resolve_ops`, and with `gdir` the
+    group's `with_gate_units`); an op whose vector came from a file records `vector_source: {"file": <path
+    relative to root>, "sha256": ...}` (provenance only: replaying never reads the file). U.<name> gates and
+    terms are kept, with their add_unit op, in order. `run`: the run directory (flip_input checks its input in the
+    state bank). The ops are applied to `policy` once, so a layer that can't replay is refused here."""
+    from . import behavior as B
+    from .workflow import resolve_ops, with_gate_units
+    ops = [dict(o) for o in ops or []]
+    sources = [_source(f, root) if (f := _vector_file(o)) is not None else None for o in ops]
+    out = resolve_ops(task, ops, run, root)
+    for o, s in zip(out, sources):
+        if s is not None:
+            o["vector_source"] = s
+    if gdir is not None:
+        out = with_gate_units(gdir, task, policy, out, out, root)
+        for o in out:               # an add_unit op taken from the group's U.<name> card: its card's file
+            if o.get("op") == "add_unit" and "vector_source" not in o and o.get("card"):
+                c = B.load_card(gdir, o["card"])
+                f = _vector_file({**(c.get("op") or {}), "op": "add_unit"}) if c else None
+                if f is not None:
+                    o["vector_source"] = _source(f, root)
+    out = plain(out)
+    edit.apply(policy, out)
+    return out
+
+
+def changed_sources(ops, root):
+    """The vector files whose contents changed since the ops were resolved: [{file, sha256 (as resolved), now
+    (sha256 today, None if the file is gone)}]. Provenance only: the layer replays from its inlined vectors."""
+    out = []
+    for o in ops or []:
+        s = o.get("vector_source")
+        if not s:
+            continue
+        p = edit.at_base(s["file"], root)
+        now = _sha256_file(p) if p.exists() else None
+        if now != s["sha256"]:
+            out.append({"file": s["file"], "sha256": s["sha256"], "now": now})
+    return out
+
+
+def make_layer(parent, ops, **fields):
+    """A layer record for resolved `ops` built on version `parent`: {id, parent, created, ops, **fields} (fields:
+    group, name, request, plan, verdict, approved_by, after)."""
+    ops = plain(ops)
+    return {"id": edit_id(parent, ops), "parent": parent,
+            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"), **plain(fields), "ops": ops}
+
+
+# ---------------------------------------------------------------- files
+
+def versions_dir(run_dir):
+    return Path(run_dir) / "versions"
+
+
+def layer_path(run_dir, lid):
+    return versions_dir(run_dir) / "layers" / f"{lid}.json"
+
+
+def _write_atomic(path, text=None, policy=None):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    if policy is not None:
+        save_torch(policy, tmp)
+    else:
+        tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def write_layer(run_dir, layer):
+    """Save a layer file (indent=1, human-readable); its id must match its parent and ops."""
+    layer = plain(layer)
+    _check_id(layer)
+    _write_atomic(layer_path(run_dir, layer["id"]), json.dumps(layer, indent=1))
+    return layer_path(run_dir, layer["id"])
+
+
+def read_layer(run_dir, lid):
+    """A layer file, checked: its id must still match its parent and ops (a layer edited by hand is refused)."""
+    p = layer_path(run_dir, lid)
+    if not p.exists():
+        raise ValueError(f"layer {lid}: no file {p}")
+    layer = json.loads(p.read_text())
+    if layer.get("id") != lid:
+        raise ValueError(f"layer file {p} holds id {layer.get('id')!r}, not {lid}")
+    _check_id(layer)
+    return layer
+
+
+def _check_id(layer):
+    want = edit_id(layer.get("parent"), layer.get("ops") or [])
+    if layer.get("id") != want:
+        raise ValueError(f"layer {layer.get('id')}: its ops or parent no longer give its id ({want}); the layer file "
+                         f"was changed after it was saved")
+
+
+# ---------------------------------------------------------------- the stack
+
+class Stack:
+    """versions/stack.yaml: {base, layers: [{id, enabled, verified_on}], active}. `active` is the version of a prefix
+    of `layers` (its enabled ones): the whole stack unless an earlier version was checked out."""
+
+    def __init__(self, run_dir, base, layers=None, active=None):
+        self.run_dir = Path(run_dir)
+        self.base = base
+        self.layers = [dict(x) for x in layers or []]
+        self.active = active if active is not None else self.head()
+
+    @property
+    def path(self):
+        return versions_dir(self.run_dir) / "stack.yaml"
+
+    @classmethod
+    def load(cls, run_dir, base_policy=None):
+        """The run's stack. With no versions/stack.yaml yet, it is created (and saved) with `base_policy` as its base
+        (the task's default policy: the caller loads it, so this module needs no Task)."""
+        p = versions_dir(run_dir) / "stack.yaml"
+        if p.exists():
+            d = yaml.safe_load(p.read_text()) or {}
+            st = cls(run_dir, d["base"], d.get("layers") or [], d.get("active"))
+            st._prefix()                 # a hand-edited active that names no prefix is refused here
+            return st
+        if base_policy is None:
+            raise ValueError(f"no {p}: give the base policy to create the stack")
+        st = cls(run_dir, base_id(base_policy))
+        st.save()
+        return st
+
+    def save(self):
+        d = {"base": self.base, "layers": [{"id": x["id"], "enabled": bool(x["enabled"]),
+                                            "verified_on": x.get("verified_on")} for x in self.layers],
+             "active": self.active}
+        _write_atomic(self.path, yaml.safe_dump(d, sort_keys=False))
+        return self.path
+
+    def _ids(self, layers):
+        return [x["id"] for x in layers if x["enabled"]]
+
+    def version_at(self, k):
+        """The version of the first k layers (their enabled ones)."""
+        return version_id(self.base, self._ids(self.layers[:k]))
+
+    def head(self):
+        return self.version_at(len(self.layers))
+
+    def _prefix(self):
+        """How many layers the active version covers (the shortest prefix with its id)."""
+        for k in range(len(self.layers) + 1):
+            if self.version_at(k) == self.active:
+                return k
+        raise ValueError(f"the active version {self.active} is not a version of this stack (base {self.base}, "
+                         f"layers {[x['id'] for x in self.layers]})")
+
+    def enabled_ids(self):
+        """The ordered ids of the active version's enabled layers."""
+        return self._ids(self.layers[:self._prefix()])
+
+    def _find(self, lid):
+        for x in self.layers:
+            if x["id"] == lid:
+                return x
+        raise ValueError(f"no layer {lid} in the stack; layers: {[x['id'] for x in self.layers]}")
+
+    def append(self, layer):
+        """Save the layer file and add it on top, enabled (verified_on = its parent); it becomes active. The layer
+        must be built on the active version, which must be the head (linear history)."""
+        layer = plain(layer)
+        if "id" not in layer:
+            layer["id"] = edit_id(layer.get("parent"), layer.get("ops") or [])
+        if any(x["id"] == layer["id"] for x in self.layers):
+            raise ValueError(f"layer {layer['id']} is already in the stack")
+        if self.active != self.head():
+            raise ValueError(f"an earlier version ({self.active}) is checked out; check out the head ({self.head()}) "
+                             f"before adding a layer")
+        if layer.get("parent") != self.active:
+            raise ValueError(f"layer {layer['id']} was built on {layer.get('parent')}, not the active version "
+                             f"{self.active}")
+        write_layer(self.run_dir, layer)
+        self.layers.append({"id": layer["id"], "enabled": True, "verified_on": layer["parent"]})
+        self.active = self.head()
+        return layer
+
+    def set_enabled(self, lid, enabled):
+        """Turn a layer on or off; the active version becomes the head of the stack."""
+        self._find(lid)["enabled"] = bool(enabled)
+        self.active = self.head()
+
+    def checkout(self, version):
+        """Make `version` (a prefix of the stack, with today's enabled flags) active."""
+        for k in range(len(self.layers) + 1):
+            if self.version_at(k) == version:
+                self.active = version
+                return
+        raise ValueError(f"{version} is not a version of this stack; versions: "
+                         f"{sorted({self.version_at(k) for k in range(len(self.layers) + 1)})}")
+
+
+# ---------------------------------------------------------------- the effective policy
+
+def cache_path(run_dir, version):
+    return versions_dir(run_dir) / "cache" / f"{version}.pt"
+
+
+def _load_cached(path):
+    """The cached policy if its weights hash matches its sidecar, else None (it is rebuilt)."""
+    from .task import policy_hash
+    side = path.with_suffix(".json")
+    if not (path.exists() and side.exists()):
+        return None
+    try:
+        want = json.loads(side.read_text()).get("weights_hash")
+        pol = load_torch(path)
+    except Exception:
+        return None
+    return pol if want and policy_hash(pol) == want else None
+
+
+def effective_policy(run_dir, base_policy, stack=None):
+    """(policy, version id, cache path) of the active version: `base_policy` with each enabled layer's ops applied in
+    order by `edit.apply`. Cached at versions/cache/<version>.pt with <version>.json {weights_hash}; a cache that is
+    missing, has no sidecar, or whose weights no longer hash to it is rebuilt. `base_policy` must be the stack's
+    base (same base id) and is not modified."""
+    from .task import policy_hash
+    stack = stack if stack is not None else Stack.load(run_dir, base_policy)
+    b = base_id(base_policy)
+    if b != stack.base:
+        raise ValueError(f"the base policy given ({b}) is not this stack's base ({stack.base})")
+    ids = stack.enabled_ids()
+    version = version_id(stack.base, ids)
+    if version != stack.active:
+        raise ValueError(f"the stack's active version {stack.active} doesn't match its layers ({version})")
+    path = cache_path(run_dir, version)
+    pol = _load_cached(path)
+    if pol is not None:
+        return pol, version, path
+    pol = copy.deepcopy(base_policy)
+    done = []
+    for lid in ids:
+        layer = read_layer(run_dir, lid)
+        pol, _ = edit.apply(pol, layer["ops"])
+        done.append(lid)
+        if layer.get("after") and layer.get("parent") == version_id(stack.base, done[:-1]) \
+                and policy_hash(pol) != layer["after"]:
+            raise ValueError(f"layer {lid} replayed on its own parent gives weights {policy_hash(pol)}, not the "
+                             f"{layer['after']} it recorded")
+    _write_atomic(path, policy=pol)
+    _write_atomic(path.with_suffix(".json"), json.dumps({"weights_hash": policy_hash(pol)}))
+    return pol, version, path
