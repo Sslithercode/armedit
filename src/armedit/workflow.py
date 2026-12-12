@@ -155,6 +155,27 @@ def neighbor_tol(g, T, everywhere_null=None):
     return tol
 
 
+GOOD_OUTCOMES = ("success",)      # outcomes that are good when higher (like the return); other outcomes are bad
+
+
+def neighbor_sides(g):
+    """{neighbor: side} for dose-curve safety: a neighbor measuring the return or a good outcome ("outcome: success")
+    is unsafe only when it drops ("no_decrease"), a bad outcome ("outcome: wrong_bin") only when it rises
+    ("no_increase"). Other neighbors are not listed: they count both ways."""
+    out = {}
+    for nb in g.get("neighbors", []):
+        m = str(nb.get("metric", "")).strip()
+        if m == "return":
+            out[nb["name"]] = "no_decrease"
+        elif m.startswith("outcome:"):
+            o = m.split(":", 1)[1].strip()
+            if o in GOOD_OUTCOMES:
+                out[nb["name"]] = "no_decrease"
+            elif o != "rest":
+                out[nb["name"]] = "no_increase"
+    return out
+
+
 def ops_for(pol, task, layer, units, outputs, scale):
     """Edit ops that move a candidate's push: readout weights onto the target outputs for a last
     hidden layer unit, all outgoing weights otherwise."""
@@ -1246,6 +1267,27 @@ def existing_detectors(task, pol, obs, layer, condition, min_auc, scopes=()):
     return out
 
 
+def detector_gate_scope(task, gdir, below, gate):
+    """(scope, source) for the reuse check: where a detector's gate is on. An input gate that is also a 0/1 variable
+    (`holding`) -> "holding == 1"; a U.<name> gate -> that card's intended condition; else None (a hidden-unit gate
+    has no condition over the variables)."""
+    if gate is None:
+        return None
+    if isinstance(gate, str) and gate.startswith("U."):
+        c = B.load_card(gdir, gate) or {}
+        return (c["intended"], f"the detector's gate {gate} (its intended condition)") if c.get("intended") else None
+    if below != "input":
+        return None
+    name = gate
+    if not (isinstance(gate, str) and gate in task.inputs):
+        try:
+            name = task.inputs[int(gate)]
+        except (ValueError, TypeError, IndexError):
+            return None
+    v = task.variables.get(name)
+    return (f"{name} == 1", f"the detector's gate {name}") if v and v[1] == "binary" else None
+
+
 def design_unit(ctx, args):
     """Step 3 for a new unit (zero rollouts): does the detector switch the unit on exactly where the intended
     condition holds? Train and val states; checks on val."""
@@ -1285,6 +1327,9 @@ def design_unit(ctx, args):
     if struct_err:
         raise SystemExit(f"the add_unit spec doesn't apply: {struct_err}")
     scopes = [(m["scope"], f"member {m['name']} scope") for m in g.get("members", []) if m.get("scope")]
+    gscope = detector_gate_scope(task, gdir, below, (spec.get("detector") or {}).get("gate"))
+    if gscope:
+        scopes.append(gscope)
     if getattr(args, "reuse_scope", None):
         scopes.append((args.reuse_scope, "--reuse-scope"))
     reuse = existing_detectors(task, pol, bank.load(ctx["run"], "train")["obs"], L, args.intended,
@@ -1697,6 +1742,7 @@ def sensitivity(ctx, args):
     nm = names(g)
     base = r.stats(s)
     tol = neighbor_tol(g, T)
+    sides = neighbor_sides(g)
     mem_names = [m["name"] for m in g["members"]]
 
     def make_ops(units, v):
@@ -1735,7 +1781,7 @@ def sensitivity(ctx, args):
             seen.update(B.outcome_names(st))
             e = B.effects(base, st, nm)
             nb = {n: e[n] for n in nm if n not in mem_names}
-            ok = B.safe(st, base, T, nb, tol, redefines=redef)
+            ok = B.safe(st, base, T, nb, tol, redefines=redef, neighbor_sides=sides)
             usable = [mn for mn in mem_names if ok and np.isfinite(e[mn]) and abs(e[mn]) > usable_threshold(mn)]
             lost = max(1 - e["return_frac"], 0.01)
             rows.append({"value": v, "safe": ok, "usable_for": usable,
@@ -1792,7 +1838,9 @@ def sensitivity(ctx, args):
                                                                  "redefines must list them)"} if redef else {}),
            "usable_for": sorted({mn for x in rows for mn in x["usable_for"]}),
            "usable_threshold": {mn: usable_threshold(mn) for mn in mem_names},
-           "neighbor_tolerance": {n: {"value": v, "source": keep_tol(g, T, n)[1]} for n, v in tol.items()},
+           "neighbor_tolerance": {n: {"value": v, "source": keep_tol(g, T, n)[1],
+                                      "counts": {"no_decrease": "only a drop", "no_increase": "only a rise"}.get(
+                                          sides.get(n), "either way")} for n, v in tol.items()},
            "unsafe_values": [x["value"] for x in rows if not x["safe"]]}
     if kind == "flip_input":
         out["value_means"] = ("how far the input is flipped: the first layer reads it as x + amount (1 - 2x); 0 = the "
@@ -2063,7 +2111,7 @@ def group_final_eval(ctx, args):
     changed = [{"cand": c["id"], "member": mn, "note": CHANGED_AFTER_HELD_OUT}
                for c in cards for mn, mech in (c.get("mechanism") or {}).items()
                if f"{c['id']}:{mn}" in done and f"{c['id']}:{mn}" in hashes
-               and hashes[f"{c['id']}:{mn}"] != _held_out_hash(c, mn)]
+               and hashes[f"{c['id']}:{mn}"] != _held_out_hash(c, mn, ctx.get("root"))]
     todo = [(c, mn, mech) for c in cards for mn, mech in (c.get("mechanism") or {}).items()
             if mech.get("verified") and f"{c['id']}:{mn}" not in done]
     if prev is not None and not todo:
@@ -2081,14 +2129,14 @@ def group_final_eval(ctx, args):
                     "val": {k: ((mech.get("checks") or {}).get("val") or {}).get(k) for k in keys},
                     "how": "the design check (detector vs the intended condition) on the test states; no rollouts"}
             card = B.load_card(gdir, c["id"])
-            card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn)}
+            card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn, ctx.get("root"))}
             B.write_yaml(B.card_path(gdir, c["id"]), card)
             rows.append({"cand": c["id"], "member": mn, **nums})
             continue
         if _is_direction(c):
             nums = _direction_held_out(ctx, r.base, c, mech)
             card = B.load_card(gdir, c["id"])
-            card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn)}
+            card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn, ctx.get("root"))}
             B.write_yaml(B.card_path(gdir, c["id"]), card)
             rows.append({"cand": c["id"], "member": mn, **nums})
             continue
@@ -2105,13 +2153,13 @@ def group_final_eval(ctx, args):
             res = set_type(ctx, ns, test=True)
         card = B.load_card(gdir, c["id"])
         nums = _held_out_numbers(res, mech.get("checks") or {})
-        card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn)}
+        card.setdefault("held_out", {})[mn] = {**nums, "card_hash": _held_out_hash(c, mn, ctx.get("root"))}
         B.write_yaml(B.card_path(gdir, c["id"]), card)
         rows.append({"cand": c["id"], "member": mn, **nums})
     st = B.status(gdir)
     n_pass, n_of = sum(x["passed"] for x in rows), len(rows)
     new = [f"{c['id']}:{mn}" for c, mn, _ in todo]
-    new_hashes = {f"{c['id']}:{mn}": _held_out_hash(c, mn) for c, mn, _ in todo}
+    new_hashes = {f"{c['id']}:{mn}": _held_out_hash(c, mn, ctx.get("root")) for c, mn, _ in todo}
     if prev is None:
         st.setdefault("final_evals", {})[version] = {"passed": n_pass, "of": n_of, "evaluated": new,
                                                      "hashes": new_hashes}
@@ -2143,12 +2191,17 @@ def group_final_eval(ctx, args):
 CHANGED_AFTER_HELD_OUT = "changed after held-out; result stands for the earlier version"
 
 
-def _held_out_hash(card, mn):
+def _held_out_hash(card, mn, base=None):
     """A hash of what a held-out result was computed from: the member's mechanism and the card's op / units /
-    direction (not its held_out, coupling or sensitivity sections)."""
+    direction (not its held_out, coupling or sensitivity sections). A direction card's direction file counts by its
+    contents too (a re-probe written to the same path is a change); a missing file hashes as None."""
     keep = {k: card.get(k) for k in ("kind", "layer", "units", "op", "intended", "input", "direction_layer",
                                     "direction_file", "variable", "scope", "keep_fixed", "zero_units")}
     keep["mechanism"] = (card.get("mechanism") or {}).get(mn)
+    if card.get("direction_file"):
+        import hashlib
+        f = edit.at_base(card["direction_file"], base)
+        keep["direction_file_sha1"] = hashlib.sha1(f.read_bytes()).hexdigest() if f.is_file() else None
     return _op_hash(keep)
 
 
@@ -2272,7 +2325,11 @@ def request_check(ctx, args):
                f"another card (back to step 5 / checkpoint A), or tell the user the largest safe change, or shrink the request"
                + ("; " + nxt if len(short) < len(fails) else ""))
     B.record(gdir, "6_request", passed, checks, nxt, {"edit": args.name})
-    return {"passed": passed, "failed": fails, "baseline": {n: base.get(f"beh_{n}") for n in nm}, "next": nxt}
+    return {"passed": passed, "failed": fails, "checks": checks, "reach_note": REACH_NOTE,
+            "baseline": {n: base.get(f"beh_{n}") for n in nm}, "next": nxt}
+
+
+REACH_NOTE = "reach is per member; reaching several members together is checked at plan-check"
 
 
 # ---------------------------------------------------------------- step 7
@@ -2766,13 +2823,20 @@ def edit_check(ctx, args):
             rops.append({**o, "unit": mapping[k]})
         rand_edits.append(rops)
     rs = r.many_edits(s, rand_edits)
-    rchg = [(psign * B.effects(base, x, nm)[pm], B.safe(x, base, T, redefines=redef)) for x in rs]
-    best_safe = max([c for c, ok in rchg if ok], default=None)
-    n_safe = int(sum(ok for _, ok in rchg))
-    checks["beats_random"] = beats_random_check(
-        psign * e[pm], best_safe, n_safe, int(T.get("min_safe_random", 5)), n_random=len(rchg),
-        extra_value={"flip_input_baseline": [_input_name(task, i) for i in flip_pool]} if flipped else None,
-        extra_weak=flip_weak)
+    r_safe = [B.safe(x, base, T, redefines=redef) for x in rs]
+    r_eff = [B.effects(base, x, nm) for x in rs]
+    n_safe = int(sum(r_safe))
+    # `beats_random` for the first requested member (its key as before), `beats_random:<member>` for every other one:
+    # the same random edits, each member's change signed toward its own request
+    for i, c in enumerate(req["change"]):
+        mn, sg = c["member"], (-1 if c["direction"] == "decrease" else 1)
+        if i and mn == pm:
+            continue
+        best_safe = max([sg * x[mn] for x, ok in zip(r_eff, r_safe) if ok], default=None)
+        checks["beats_random" if i == 0 else f"beats_random:{mn}"] = beats_random_check(
+            sg * e[mn], best_safe, n_safe, int(T.get("min_safe_random", 5)), n_random=len(rs),
+            extra_value={"flip_input_baseline": [_input_name(task, i) for i in flip_pool]} if flipped else None,
+            extra_weak=flip_weak)
     # cards still hold on the val states
     edited, log = edit.apply(pol, ops)
     val = bank.load(ctx["run"], "val")["obs"]
@@ -2844,7 +2908,7 @@ def edit_check(ctx, args):
         nxt = "2 retries used: stop and report the best result and what blocked it"
     elif any(f.startswith("keep") or f == "cards_hold" for f in fails):
         nxt = "a protected behavior or card broke: back to step 7, avoid or compensate that candidate"
-    elif "beats_random" in fails:
+    elif any(f == "beats_random" or f.startswith("beats_random:") for f in fails):
         nxt = "the rulebook didn't help for this request: say so honestly"
     else:
         nxt = "back to step 7 with this data point (goal or prediction missed)"

@@ -14,6 +14,7 @@ import pytest
 
 from armedit import behavior as B
 from armedit import edit
+from armedit.analysis import probe as _REAL_PROBE
 
 HERE = Path(__file__).resolve().parent
 SORT_RUN = HERE / "fixtures" / "so100_sort_run"
@@ -381,3 +382,193 @@ def test_final_eval_changed_card_reported(scratch, monkeypatch):
     assert calls == ["D.L1.a", "D.L1.b"]
     assert out["changed_after_held_out"] == [{"cand": "D.L1.a", "member": "red_x",
                                               "note": "changed after held-out; result stands for the earlier version"}]
+
+
+# ---------------------------------------------------------------- Task 6: reporting and smaller fixes
+
+class _StatRunner:
+    """No rollouts: fixed stats for the original policy, the edit (stats with ops) and the random edits
+    (many_edits)."""
+
+    def __init__(self, pol, base, edited, randoms=None):
+        self.base, self._b, self._e, self._r = pol, base, edited, randoms
+
+    def stats(self, seeds, spec=None, ops=None):
+        return dict(self._e if ops else self._b)
+
+    def many_edits(self, seeds, edits):
+        return [dict(self._r if self._r is not None else self._e) for _ in edits]
+
+
+def _use_runner(sc, monkeypatch, runner):
+    def fake_open(ctx, name, need=None, force=None):
+        gd = B.group_dir(ctx["run"], name)
+        return gd, B.load_group(gd), runner
+    monkeypatch.setattr(sc.W, "open_group", fake_open)
+
+
+def _two_members(sc, monkeypatch, neighbors=None):
+    g = B.load_group(sc.gdir)
+    g["members"].append({"name": "red_y", "metric": "land_dy_red", "change": "absolute", "goal_size": 0.03,
+                         "targets": ["Rotation", "Pitch", "Elbow", "Wrist_Pitch"]})
+    if neighbors:
+        g["neighbors"] = neighbors
+    B.write_yaml(sc.gdir / "group.yaml", g)
+    monkeypatch.setattr(B, "ABSOLUTE", {"red_x", "red_y"})
+
+
+def test_request_check_shows_checks(scratch):
+    sc = scratch
+    d = sc.gdir / "edits" / "e"
+    d.mkdir(parents=True)
+    B.write_yaml(d / "request.yaml", {"request": "x", "change": [{"member": "red_x", "direction": "increase",
+                                                                  "size": 0.03}], "keep": []})
+    out = sc.W.request_check(sc.ctx, SimpleNamespace(group="place", name="e", force_reason=None))
+    assert "reach:red_x" in out["checks"] and "value" in out["checks"]["reach:red_x"]
+    assert out["checks"]["change:red_x"]["ok"] is True
+    assert out["reach_note"] == "reach is per member; reaching several members together is checked at plan-check"
+
+
+def test_beats_random_per_member(scratch, monkeypatch):
+    sc = scratch
+    _two_members(sc, monkeypatch)
+    base = {"mean_return": 1.0, "beh_red_x": 0.0, "beh_red_y": 0.0, "outcome_success": 1.0}
+    edited = {**base, "beh_red_x": 0.05, "beh_red_y": -0.01}
+    rand = {**base, "beh_red_x": 0.0, "beh_red_y": -0.02}
+    _use_runner(sc, monkeypatch, _StatRunner(sc.runner.base, base, edited, rand))
+    args = _edit(sc, [{"op": "shift", "layer": "L1", "card": "D.L1.y", "vector": {"n1": 0.1}, "amount": 1.0}],
+                 ["D.L1.y"])
+    d = sc.gdir / "edits" / "e"
+    B.write_yaml(d / "request.yaml", {"request": "x", "keep": [],
+                                      "change": [{"member": "red_x", "direction": "increase", "size": 0.03},
+                                                 {"member": "red_y", "direction": "decrease", "size": 0.01}]})
+    B.write_yaml(d / "plan.yaml", {"ops": B.read_yaml(d / "plan.yaml")["ops"], "cards": ["D.L1.y"],
+                                   "prediction": {"red_x": 0.05, "red_y": -0.01}})
+    out = sc.W.edit_check(sc.ctx, args)
+    c = out["checks"]
+    assert c["beats_random"]["ok"] and c["beats_random"]["value"]["edit"] == pytest.approx(0.05)
+    assert "beats_random:red_x" not in c
+    assert c["beats_random:red_y"]["ok"] is False
+    assert c["beats_random:red_y"]["value"]["best_safe_random"] == pytest.approx(0.02)
+    assert "beats_random:red_y" in out["failed"]
+
+
+def test_safe_one_sided_neighbors():
+    T = {"edit_return_frac": 0.9, "edit_max_outcome_rise": 0.05}
+    st = {"mean_return": 1.0}
+    tol = {"success": 0.1, "timeout": 0.05, "x": 0.01}
+    sides = {"success": "no_decrease", "timeout": "no_increase"}
+    assert B.safe(st, st, T, {"success": 0.111}, tol, neighbor_sides=sides)
+    assert not B.safe(st, st, T, {"success": -0.111}, tol, neighbor_sides=sides)
+    assert B.safe(st, st, T, {"timeout": -0.2}, tol, neighbor_sides=sides)
+    assert not B.safe(st, st, T, {"timeout": 0.2}, tol, neighbor_sides=sides)
+    assert not B.safe(st, st, T, {"x": -0.02}, tol, neighbor_sides=sides)       # not an outcome: both ways
+    assert not B.safe(st, st, T, {"success": 0.111}, tol)                        # no sides given: as before
+
+
+def test_dose_curve_success_rise_is_safe(scratch, monkeypatch):
+    sc = scratch
+    nbs = [{"name": "success", "metric": "return", "tolerance": 0.1},
+           {"name": "timeout", "metric": "outcome: timeout", "change": "absolute", "tolerance": 0.05},
+           {"name": "spread", "metric": "land_dx_red", "tolerance": 0.1}]
+    _two_members(sc, monkeypatch, nbs)
+    assert sc.W.neighbor_sides(B.load_group(sc.gdir)) == {"success": "no_decrease", "timeout": "no_increase"}
+    base = {"mean_return": 0.9, "beh_red_x": 0.0, "beh_red_y": 0.0, "beh_success": 0.9, "beh_timeout": 0.1,
+            "beh_spread": 1.0}
+    _direction_card(sc)
+    args = SimpleNamespace(group="place", cand="D.L1.x", op="shift", grid="0.5", gate=None, outputs=None,
+                           force_reason=None, redefines=None)
+    _use_runner(sc, monkeypatch, _StatRunner(sc.runner.base, base, {**base, "beh_success": 1.0, "mean_return": 1.0,
+                                                                    "beh_timeout": 0.0}))
+    out = sc.W.sensitivity(sc.ctx, args)
+    assert out["curve"][0]["safe"] is True, out["curve"]
+    _use_runner(sc, monkeypatch, _StatRunner(sc.runner.base, base, {**base, "beh_success": 0.8}))
+    assert sc.W.sensitivity(sc.ctx, args)["curve"][0]["safe"] is False
+    _use_runner(sc, monkeypatch, _StatRunner(sc.runner.base, base, {**base, "beh_timeout": 0.2}))
+    assert sc.W.sensitivity(sc.ctx, args)["curve"][0]["safe"] is False
+    _use_runner(sc, monkeypatch, _StatRunner(sc.runner.base, base, {**base, "beh_spread": 0.8}))
+    assert sc.W.sensitivity(sc.ctx, args)["curve"][0]["safe"] is False
+
+
+def test_probe_condition_variable(sort_task):
+    from armedit import analysis, bank
+    pol = sort_task.load_policy()
+    tr, va = bank.load(SORT_RUN, "train")["obs"], bank.load(SORT_RUN, "val")["obs"]
+    cond = "holding == 1 and grip_z < 0.1"
+    res = analysis.probe(pol, tr, va, sort_task.variables, "L1", cond, n_random=2, min_r2=0.0)
+    assert res["metric"] == "auc" and res["variable"] == cond
+    with pytest.raises(ValueError, match="grip_to_left_bin"):        # the error lists the variables
+        analysis.probe(pol, tr, va, sort_task.variables, "L1", "carry_red == 1 and no_such_var < 0.08", n_random=2)
+    with pytest.raises(ValueError, match="no_such_var"):
+        analysis.probe(pol, tr, va, sort_task.variables, "L1", "no_such_var", n_random=2)
+    with pytest.raises(ValueError):
+        analysis.probe(pol, tr, va, sort_task.variables, "L1", "holding == 1 and __import__('os')", n_random=2)
+
+
+_FAKE_PROBE = {"layer": "L1", "used_beyond_random": True, "probe": 0.9, "metric": "auc", "best_single_neuron": "n0",
+               "best_single_score": 0.5, "stored_as_direction": True, "remove_direction_score": 0.1,
+               "remove_random_direction_score": 0.8, "null_kind": "random", "states": 10,
+               "direction_spec": {"layer": "L1", "vector": [1.0, 0.0]},
+               "shift_vector": {"layer": "L1", "vector_all": [0.2, 0.1], "r2": [0.95, 0.5], "vector": [0.2, 0.0]}}
+
+
+def _fake_probe_ws(tmp_path, monkeypatch, fake):
+    from armedit import analysis, bank
+    from armedit.workspace import init_workspace
+    monkeypatch.delenv("ARMEDIT_WORKSPACE", raising=False)
+    monkeypatch.delenv("ARMEDIT_BASE", raising=False)
+    monkeypatch.setattr(analysis, "probe", lambda *a, **k: json.loads(json.dumps(fake)))
+    monkeypatch.setattr(bank, "load", lambda *a, **k: {"obs": np.zeros((4, 23), dtype=np.float32)})
+    return init_workspace(tmp_path / "ws", examples=False)
+
+
+def test_probe_cmd_condition_and_unknown(sort_task, tmp_path, monkeypatch):
+    from armedit.ops import run_op
+    from armedit import analysis
+    ws = _fake_probe_ws(tmp_path, monkeypatch, _FAKE_PROBE)
+    a = run_op("probe", "so100/sort", ws, variable="carry_red == 1 and grip_to_left_bin < 0.08", layer="L1")
+    b = run_op("probe", "so100/sort", ws, variable="carry_red == 1 and grip_to_left_bin > 0.08", layer="L1")
+    assert Path(a["shift_vector_file"]).exists() and a["shift_vector_file"] != b["shift_vector_file"]
+    plain = run_op("probe", "so100/sort", ws, variable="grip_x", layer="L1")
+    assert Path(plain["shift_vector_file"]).name.startswith("shift-L1-grip_x-")
+    monkeypatch.setattr(analysis, "probe", _REAL_PROBE)     # the real probe refuses before any work
+    with pytest.raises(SystemExit, match="grip_to_left_bin"):
+        run_op("probe", "so100/sort", ws, variable="carry_red == 1 and nope < 0.08", layer="L1")
+
+
+def test_probe_hint_when_kept_part_moves_nothing(sort_task, tmp_path, monkeypatch):
+    from armedit.ops import run_op
+    fake = json.loads(json.dumps(_FAKE_PROBE))
+    fake["shift_vector"]["vector"] = [0.0, 0.001]
+    ws = _fake_probe_ws(tmp_path, monkeypatch, fake)
+    out = run_op("probe", "so100/sort", ws, variable="grip_x", layer="L1")
+    assert "--min-r2" in out["hint"] and out["kept_norm_frac"] < 0.1
+    ws2 = _fake_probe_ws(tmp_path / "b", monkeypatch, _FAKE_PROBE)
+    assert "hint" not in run_op("probe", "so100/sort", ws2, variable="grip_x", layer="L1")
+
+
+def test_design_unit_reuse_checks_gate_scope(scratch):
+    sc = scratch
+    spec = {**_BLUE, "detector": {"terms": {"block_is_red": -1}, "bias": 0.5, "sharpness": 2, "gate": "holding"}}
+    out = sc.W.design_unit(sc.ctx, SimpleNamespace(group="place", name="g", spec=json.dumps(spec),
+                                                   intended="carry_blue == 1", member="red_x", meaning=None, save=False,
+                                                   force_reason="test", reuse_scope=None))
+    sets = out["existing_detectors_checked"]["sets"]
+    gate_sets = [s for s in sets if s["scope"] == "holding == 1"]
+    assert gate_sets and "gate" in gate_sets[0]["source"], sets
+
+
+def test_final_eval_hash_covers_direction_file_contents(scratch, monkeypatch):
+    sc = scratch
+    calls, dcard, args = _final_eval_setup(sc, monkeypatch)
+    f = _direction_card(sc, "D.L1.a")
+    card = B.load_card(sc.gdir, "D.L1.a")
+    card["mechanism"] = {"red_x": {"kind": "direction", "verified": True}}
+    B.write_yaml(B.card_path(sc.gdir, "D.L1.a"), card)
+    sc.W.group_final_eval(sc.ctx, args)
+    v = np.zeros(256)
+    v[1] = 0.05
+    Path(f).write_text(json.dumps({"layer": "L1", "vector": v.tolist()}))      # re-probed, same path
+    dcard("D.L1.b")
+    out = sc.W.group_final_eval(sc.ctx, args)
+    assert [x["cand"] for x in out.get("changed_after_held_out", [])] == ["D.L1.a"]

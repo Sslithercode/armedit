@@ -183,6 +183,16 @@ def encoding_direction(A, y, kind):
     return delta / (np.linalg.norm(delta) + 1e-12), delta
 
 
+def variable_fn(variables, variable):
+    """(fn, kind) of a probe variable: a task variable, or a condition over them (`carry_red == 1 and
+    grip_to_left_bin < 0.08`) read as a 0/1 binary variable. Anything else: ValueError listing the variables."""
+    if variable in variables:
+        return variables[variable]
+    from .conditions import check_condition, eval_condition
+    check_condition(variable, variables)
+    return (lambda obs: eval_condition(variable, variable_values(obs, variables)).astype(float)), "binary"
+
+
 def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, seed=0, scope=None, min_r2=0.9,
           keep_fixed=None, inputs=None, zero_units=None):
     """Is `variable` readable from `layer` (probe vs best single neuron), and is it USED
@@ -199,8 +209,10 @@ def probe(policy, train_obs, val_obs, variables, layer, variable, n_random=20, s
     variables and inputs (`c_rot-q_rot`: + - * /, unary minus, numbers, parentheses; see armedit.expressions),
     recorded verbatim; anything else raises ValueError before any work.
     `zero_units`: unit indices of `layer` whose entries in the shift vector (`vector` and `vector_all`) are set to 0
-    (e.g. other gates a gated shift must not move); recorded as `zero_units`."""
-    fn, kind = variables[variable]
+    (e.g. other gates a gated shift must not move); recorded as `zero_units`.
+    `variable` may also be a condition over the variables (`carry_red == 1 and grip_to_left_bin < 0.08`), probed as
+    a 0/1 variable; an unknown name raises ValueError listing the variables."""
+    fn, kind = variable_fn(variables, variable)
     cov_names = [v for v in (keep_fixed or []) if v != variable]
     if cov_names:
         from .expressions import compile_expr, quantities

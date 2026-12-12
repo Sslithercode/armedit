@@ -81,9 +81,9 @@ larger safe reach for any member), or the user's budget runs out. Explain-only r
 
 | Step | Job | Command | Checkpoint | If it fails |
 | --- | --- | --- | --- | --- |
-| 6 | Map the request | write `edits/<name>/request.yaml`; `request-check` | every change is a member metric with a direction and size; every kept behavior exists; `redefines` (optional) names known outcomes or `return`, none also in `keep`; `reach:<member>`: the rulebook reaches ≥ 85% of the size **in the requested direction** (a recorded gap doesn't excuse it) | the group lacks the behavior → add a member (back to 1; cached results are reused) or a new group; `reach:` fails → tell the user the largest safe change in that direction, or shrink the request |
+| 6 | Map the request | write `edits/<name>/request.yaml`; `request-check` | every change is a member metric with a direction and size; every kept behavior exists; `redefines` (optional) names known outcomes or `return`, none also in `keep`; `reach:<member>`: the rulebook reaches ≥ 85% of the size **in the requested direction** (a recorded gap doesn't excuse it; reach is per member, plan-check checks the members together); the output lists every check's value | the group lacks the behavior → add a member (back to 1; cached results are reused) or a new group; `reach:` fails → tell the user the largest safe change in that direction, or shrink the request |
 | 7 | Plan the edit | write `edits/<name>/plan.yaml`; `plan-check` | ops inside their cards' safe ranges; ≤ 5 units unless one set needs more; **prediction written first**; multi-unit edits don't fall short of the sum of their singles by > 30% (overshoot passes; when the combined value is off the sum it is saved as the corrected prediction in `plan_check.yaml`, which edit-check then uses); shift, add_unit and flip_input ops aren't held to the 5-unit rule (size reports the units they touch); `goal:<member>`: the prediction (corrected one if saved) points the requested way and reaches ≥ 85% of the size; **user approves** | re-plan from the dose curves; tell the user the largest safe change |
-| 8 | Apply and verify | `edit-check --group --name --save` | goal met (≥ 85% of the requested size, in its direction); within 50% of the prediction (the corrected one when plan-check saved one); kept behaviors within tolerance (`change: absolute` ones without a `tolerance`: their own min_effect); return ≥ 90%, bad outcomes ≤ +5 points; beats every safe random edit of the same shape (**weak** if < 5 random edits were safe; still fails if one of them did better); verified cards still hold (**weak** if there were none to check); exact undo | goal/prediction → back to 7 (max 2 retries); a card or kept behavior broke → back to 7 avoiding it; random edits as good → say the rulebook didn't help; after 2 retries stop and report |
+| 8 | Apply and verify | `edit-check --group --name --save` | goal met (≥ 85% of the requested size, in its direction); within 50% of the prediction (the corrected one when plan-check saved one); kept behaviors within tolerance (`change: absolute` ones without a `tolerance`: their own min_effect); return ≥ 90%, bad outcomes ≤ +5 points; beats every safe random edit of the same shape, for each requested member (`beats_random`, `beats_random:<member>`; **weak** if < 5 random edits were safe; still fails if one of them did better); verified cards still hold (**weak** if there were none to check); exact undo | goal/prediction → back to 7 (max 2 retries); a card or kept behavior broke → back to 7 avoiding it; random edits as good → say the rulebook didn't help; after 2 retries stop and report |
 
 ## Kinds of edit
 
@@ -109,7 +109,9 @@ or within `--reuse-scope C`) and names the unit to gate on instead (`--gate nK`)
 A closed-loop policy corrects a pushed output but follows a changed perception or target. So first find the
 units or direction that carry the network's *perception* of the quantity (where it thinks the gripper or the
 block is, which bin it heads for, whether it holds a block), or better its *aim* when one is encoded, and
-shift that; push outputs directly only when no perceived quantity explains the behavior. For "how strongly /
+shift that; push outputs directly only when no perceived quantity explains the behavior. On hidden layers the
+default `--min-r2 0.9` often keeps few units and the shift moves nothing (probe then gives a `hint`): use
+`--min-r2 0`. For "how strongly /
 when" requests, scale and bias fit better. Look for an existing group, card or direction first (rule above).
 
 **Gate on units the network already has.** When the shift should apply only in one situation (per color,
@@ -118,7 +120,13 @@ variable reports each unit's AUC). A unit that fires ON with AUC ≥ 0.95 there 
 the shift on it (`sensitivity --op shift --gate nK`, plan op `"gate": "nK"`). Check within the states that
 matter (e.g. `--scope holding == 1`): a detector can be clean while holding and look weak over the whole bank.
 A unit that detects the situation by being OFF can't gate it (a gate multiplies by activity). Design a new
-gate unit only when no existing one fires ON.
+gate unit only when no existing one fires ON. `probe --variable` also takes a condition
+(`"carry_red == 1 and grip_to_left_bin < 0.08"`, read as 0/1).
+
+**Gates on existing units can leak.** A shift gated on n198 that has a component on n35 moves the n35 gate too,
+so two gated shifts interact and the order matters. plan-check's gate crosstalk check (`gate_crosstalk:<card>`)
+catches it. Fix it with `probe --zero-units n35` (the other gates' entries set to 0), or gate on dedicated
+detector units (`add_unit` at amount 0).
 
 **Tied encodings.** When two inputs encode the same quantity and must move together (a joint command and its
 joint angle: `c_rot` and `q_rot`), hold their difference fixed so the probe moves both:
@@ -187,7 +195,8 @@ every moment the behavior should happen ("where the block started" is gone once 
 holding, current position and height are fine). Also check where else the condition holds (carrying over
 the middle may include lowering onto a target there). To **AND** several conditions, add one unit per
 condition in L1 and AND them with an L2 unit that reads the `U.<name>` units (terms 1 each, bias −(n − ½),
-sharpness ≥ 2; the L1 units can have amount 0: pure detectors).
+sharpness ≥ 2; the L1 units can have amount 0: pure detectors, which change nothing downstream and need no
+coupling or dose curve of their own).
 
 Plan from the cards: prefer **clean** candidates with a wide safe range and high efficiency. A
 **compensated** candidate needs its compensating partner edited too, or a different candidate. An
@@ -226,8 +235,8 @@ Learned the hard way while developing the skill; `references/pitfalls.md` has th
 5. **Importance is not editability.** The strongest candidate is often unsafe to move at all; the dose
    curve decides, not the effect size.
 6. **Seeds stay apart.** Localize on screen episodes, check on val, choose edits on select, confirm on
-   val; test is read only by `final-eval`, once per group version. Never revise a card after its test
-   result.
+   val; test is read only by `final-eval`, once per card per group version (cards added later get their
+   own held-out test at the next `final-eval`). Never revise a card after its test result.
 7. **Write a prediction before every edit.** An edit that wasn't predicted teaches nothing when it
    works and can't be diagnosed when it doesn't.
 8. **Gaps are results.** A rulebook that lists what it couldn't explain beats one that forces rules.

@@ -50,3 +50,5 @@ gate_crosstalk_max: 0.05     # step 7 (plan-check): a shift gated by one unit g 
                              # when gate_norm is g's typical on-activity)
 order_rel_tol: 1.0e-6        # step 7 (plan-check, information only): order_independent, the ops in reverse order give the
                              # same weights within this relative difference
+probe_kept_min_frac: 0.1     # probe (information only): when the kept units' part of the shift vector (R^2 >= --min-r2)
+                             # is shorter than this share of the full partial-slope vector, a hint says to lower --min-r2

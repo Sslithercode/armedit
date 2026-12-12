@@ -112,7 +112,11 @@ numbers, parentheses; nothing else is accepted): `--keep-fixed c_rot-q_rot` hold
 angle together, so both move with V. The result is saved as `results/shift-<layer>-<V>-<hash>.json` (the hash
 covers scope, keep-fixed and min-r2, so different settings don't overwrite each other); `--save` reports
 `saved: {card, direction_file}`. For a 0/1 variable or condition (e.g. `carry_red`), the best single unit's AUC is
-how you find an existing detector to gate on (see design-unit below).
+how you find an existing detector to gate on (see design-unit below). `--variable` may be a condition over the
+variables (`"carry_red == 1 and grip_to_left_bin < 0.08"`), probed as a 0/1 variable; an unknown name is refused
+with the list of variables. `--zero-units nA,nB` sets those units' entries in the shift vector to 0 (other gates a
+gated shift must not move; in the hash). When the kept units carry < `probe_kept_min_frac` (10%) of the shift
+vector (`kept_norm_frac`), a `hint` says to lower `--min-r2` (`--min-r2 0` on hidden layers).
 
 ## regimes [--layer L] [--ks 2,3,4,6] [--save]
 Clusters the layer's on/off patterns, fits one linear controller per cluster, and flies the controllers
@@ -152,7 +156,9 @@ explained nor recorded as gaps: your to-do list).
 
 ## final-eval
 Re-checks every verified rule, frozen, on the test states and test episodes; writes a `held_out` block
-into each rule. Run once, at the end.
+into each rule. Run once, at the end. `final-eval --group G` tests each card once per group version: cards added
+after it ran get their held-out test at the next run; a card changed after its test (its op, mechanism, or its
+direction file's contents) is reported as `changed_after_held_out` and its earlier result stands.
 
 ## Edits
 Edit ops:
@@ -208,12 +214,12 @@ that passed only because the comparison was too thin, marked `"weak": true`: rep
 | `set-type --member M --cand L1.n3+n7` | 3 | `--fires-when`, `--meaning`, `--save`, `--replace` | val_rollouts |
 | `design-unit --name N --spec J --intended C` | 3 (new units; needs step 1 only) | `--member`, `--meaning`, `--save` | train, val states (no rollouts) |
 | `coupling --cand C` | 4 | `--null 12`, `--comp-episodes 5`; output: `effects` + `how` (what was done), `effects_off_everywhere` (unit and direction cards), `null_kind`, `neighbor_tolerance` | screen |
-| `sensitivity --cand C` | 5 | `--op scale\|bias\|shift\|add_unit\|flip_input`, `--grid` (scale default 1.2,0.9,0.8,0.6,0.4; flip_input default 0,0.25,0.5,0.75,1, values in [0, 1]; bias/shift/add_unit required; add_unit: the action amount, safe range around 0; flip_input: `--cand I.<input>`, the card is made when missing), `--gate U` (shift; reports `gate_typical_activity` and puts it into every op as `gate_norm`), `--outputs Elbow,Wrist_Pitch` (scale); output also `usable_threshold` per member (the null, or min_effect: absolute members default to `absolute_min_effect_frac` x goal size) and `neighbor_tolerance` | select |
+| `sensitivity --cand C` | 5 | `--op scale\|bias\|shift\|add_unit\|flip_input`, `--grid` (scale default 1.2,0.9,0.8,0.6,0.4; flip_input default 0,0.25,0.5,0.75,1, values in [0, 1]; bias/shift/add_unit required; add_unit: the action amount, safe range around 0; flip_input: `--cand I.<input>`, the card is made when missing), `--gate U` (shift; reports `gate_typical_activity` and puts it into every op as `gate_norm`), `--outputs Elbow,Wrist_Pitch` (scale); output also `usable_threshold` per member (the null, or min_effect: absolute members default to `absolute_min_effect_frac` x goal size) and `neighbor_tolerance` (with `counts`: a `return` / `outcome: success` neighbor is unsafe only when it drops, a bad outcome only when it rises, others either way) | select |
 | `group-rulebook` | A | | val_rollouts |
 | `final-eval --group G` | A | once per group version | test, test_rollouts |
-| `request-check --name N` | 6 | checks `reach:<member>`: rulebook reach in the requested direction ≥ 85% of the size (a gap doesn't excuse it) | val_rollouts |
-| `plan-check --name N` | 7 | `--approved-by user\|assumed`; checks `goal:<member>`: prediction in the requested direction, ≥ 85% of the size | select |
-| `edit-check --group G --name N` | 8 | `--random 10`, `--save` | val_rollouts |
+| `request-check --name N` | 6 | checks `reach:<member>`: rulebook reach in the requested direction ≥ 85% of the size (a gap doesn't excuse it); output `checks` (every value) and `reach_note`: reach is per member, plan-check checks the members together | val_rollouts |
+| `plan-check --name N` | 7 | `--approved-by user\|assumed`; checks `goal:<member>`: prediction in the requested direction, ≥ 85% of the size; `gate_crosstalk:<card>`: a gated shift must not move the plan's other gates (they leak: `probe --zero-units`, or dedicated detector units) | select |
+| `edit-check --group G --name N` | 8 | `--random 10`, `--save`; `beats_random` for the first requested member, `beats_random:<member>` for each other one (the same random edits) | val_rollouts |
 | `edit-accept --name N` | after 8 | | |
 | `status` | any | | |
 | `verdict --cand C --kind failure_mode --reason ...` | 3-5 | `--member M[,M2]`; closes a unit candidate whose switch-off moves the member only by breaking the task: counts as done in steps 3-5 and in group-rulebook's card checks, listed under `failure_modes` | |
@@ -316,7 +322,8 @@ are added first from their cards. Output:
 `--save` writes `cards/U.<name>.yaml` (kind `new_unit`; see references/behavior-groups.md).
 **Reuse before adding:** design-unit first computes, for every unit of the new unit's layer, the AUC of
 its activity for the `--intended` condition, over the whole train bank, within each member scope of the group,
-and within `--reuse-scope C` if given. If a unit that fires ON reaches `existing_detector_auc` (0.95) in any of
+within the detector's own `gate` (`gate: holding` → within `holding == 1`; a `U.<name>` gate → within its
+intended condition), and within `--reuse-scope C` if given. If a unit that fires ON reaches `existing_detector_auc` (0.95) in any of
 these, it refuses: `n35 already detects carry_blue == 1 within holding == 1 (AUC 0.969): gate on n35 (--gate n35)`.
 `--force-reason` overrides it (logged to decisions.md; report it). Units that detect the condition by being OFF
 are listed under `anti_detectors` for information only: a gate can't be inverted. The card records
@@ -324,4 +331,4 @@ are listed under `anti_detectors` for information only: a gate can't be inverted
 `sensitivity --op shift --gate U.<name>` adds the group's `U.<name>` card first (its own action at amount 0) and
 gates the shift on it; an unknown name lists the available `U.` cards.
 `coupling --cand U.N` adds the unit at its default amount (nulls: same detector, random action vectors of the
-same norm); `sensitivity --cand U.N --op add_unit --grid a,b,c` doses the amount; both need step 1 only.
+same norm; a pure detector, amount 0, changes nothing downstream: recorded `not_applicable`, it needs no coupling); `sensitivity --cand U.N --op add_unit --grid a,b,c` doses the amount; both need step 1 only.

@@ -405,9 +405,11 @@ def redefined_values(base, new, redefines):
     return out
 
 
-def safe(new, base, T, neighbor_effects=None, neighbor_tol=None, redefines=None):
+def safe(new, base, T, neighbor_effects=None, neighbor_tol=None, redefines=None, neighbor_sides=None):
     """Return ≥ floor, bad outcome rates rise ≤ limit, neighbors within tolerance. `redefines` (request.yaml): outcome
-    names, and/or "return", that the request itself says change meaning: exactly those are not gated."""
+    names, and/or "return", that the request itself says change meaning: exactly those are not gated.
+    `neighbor_sides` ({name: "no_decrease" | "no_increase"}): a neighbor that is good when higher (return, success)
+    is unsafe only when it drops by more than its tolerance, a bad outcome only when it rises; others both ways."""
     redef = set(redefines or [])
     skip = {f"outcome_{n}" for n in redef}
     keys = (set(bad_outcomes(base)) | set(bad_outcomes(new))) - skip
@@ -415,8 +417,13 @@ def safe(new, base, T, neighbor_effects=None, neighbor_tol=None, redefines=None)
     ret_ok = "return" in redef or new["mean_return"] >= T["edit_return_frac"] * base["mean_return"]
     ok = ret_ok and rise <= T["edit_max_outcome_rise"]
     if neighbor_effects and neighbor_tol:
+        sides = neighbor_sides or {}
         for n, e in neighbor_effects.items():
-            if np.isfinite(e) and abs(e) > neighbor_tol.get(n, np.inf):
+            if not np.isfinite(e):
+                continue
+            side = sides.get(n)
+            moved = -e if side == "no_decrease" else e if side == "no_increase" else abs(e)
+            if moved > neighbor_tol.get(n, np.inf):
                 ok = False
     return bool(ok)
 

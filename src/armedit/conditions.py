@@ -24,6 +24,19 @@ def _compile_condition(expr):
     return compile(py, "<condition>", "eval")
 
 
+def check_condition(expr, names):
+    """Refuse anything that isn't a condition over `names` (comparisons `name op number` joined by and / or, with
+    parentheses): ValueError naming the problem and the known names. Nothing is evaluated."""
+    names = list(names)
+    unknown = [m.group(1) for m in _CMP.finditer(expr) if m.group(1) not in names]
+    if unknown:
+        raise ValueError(f"unknown variable(s) {unknown} in condition {expr!r}; variables: {', '.join(names)}")
+    rest = re.sub(r"\b(and|or)\b|[()\s]", "", _CMP.sub("", expr))
+    if rest or not _CMP.search(expr):
+        raise ValueError(f"{expr!r} is not a variable or a condition (`name op number` joined by and / or, e.g. "
+                         f"\"carry_red == 1 and grip_to_left_bin < 0.08\"); variables: {', '.join(names)}")
+
+
 def eval_condition(expr, values):
     out = eval(_compile_condition(expr), {"__builtins__": {}}, values)
     n = len(next(iter(values.values())))

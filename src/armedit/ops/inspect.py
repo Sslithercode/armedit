@@ -4,6 +4,7 @@ that `emit` saved."""
 
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -211,16 +212,22 @@ def cmd_probe(ctx, args):
                     sys.exit(f"--keep-fixed: {ex}")
     layer = args.layer or pol.hidden_names[-1]
     zero_units = _zero_units(task, pol, layer, getattr(args, "zero_units", None))
-    out = analysis.probe(pol, bank.load(rd, "train")["obs"], bank.load(rd, "val")["obs"], task.variables,
-                         layer, args.variable, scope=args.scope, min_r2=args.min_r2,
-                         keep_fixed=keep_fixed, inputs=list(task.inputs),
-                         **({"zero_units": zero_units} if zero_units else {}))
+    try:        # --variable: a task variable or a condition over them; anything else is refused with the variables
+        out = analysis.probe(pol, bank.load(rd, "train")["obs"], bank.load(rd, "val")["obs"], task.variables,
+                             layer, args.variable, scope=args.scope, min_r2=args.min_r2,
+                             keep_fixed=keep_fixed, inputs=list(task.inputs),
+                             **({"zero_units": zero_units} if zero_units else {}))
+    except ValueError as ex:
+        sys.exit(f"probe: {ex}")
     spec = out.pop("direction_spec")
     shift = out.pop("shift_vector")
     (rd / "results").mkdir(exist_ok=True)
     # one file per probe setting: probes of one variable with another scope / keep-fixed / min_r2 don't overwrite it
-    settings = json.dumps([args.scope, keep_fixed, args.min_r2] + ([zero_units] if zero_units else []))
-    tag = f"{out['layer']}-{args.variable}-{hashlib.sha1(settings.encode()).hexdigest()[:8]}"
+    # a condition as the variable: a file-name-safe name, the condition itself in the settings hash
+    vname = re.sub(r"[^\w.-]+", "_", args.variable).strip("_")
+    settings = json.dumps([args.scope, keep_fixed, args.min_r2] + ([zero_units] if zero_units else [])
+                          + ([args.variable] if vname != args.variable else []))
+    tag = f"{out['layer']}-{vname}-{hashlib.sha1(settings.encode()).hexdigest()[:8]}"
     out["settings"] = {"scope": args.scope, "keep_fixed": keep_fixed, "min_r2": args.min_r2,
                        **({"zero_units": zero_units} if zero_units else {}), "tag": tag}
     if zero_units:
@@ -233,6 +240,15 @@ def cmd_probe(ctx, args):
     out["shift_vector_top"] = {nm_(i): {"per_unit": round(shift["vector_all"][i], 4), "r2": round(shift["r2"][i], 3),
                                         "kept": shift["vector"][i] != 0.0}
                                for i in sorted(range(len(shift["r2"])), key=lambda i: -abs(shift["vector_all"][i]))[:10]}
+    full, kept = np.linalg.norm(shift["vector_all"]), np.linalg.norm(shift["vector"])
+    if full > 0:
+        out["kept_norm_frac"] = round(float(kept / full), 4)
+        lim = float(ctx["T"].get("probe_kept_min_frac", 0.1))
+        if kept < lim * full:
+            out["hint"] = (f"the kept units (R^2 >= --min-r2 {args.min_r2}: {out.get('shift_units_kept', '?')} units) "
+                           f"carry {kept / full:.0%} (< {lim:.0%}) of the shift vector, so a shift along it moves almost "
+                           f"nothing: lower --min-r2 (e.g. --min-r2 0 on hidden layers, where units are rarely "
+                           f"determined by the variables alone)")
     if args.save:
         if not (args.group and args.member and args.cand):
             sys.exit("--save needs --group, --member and --cand (e.g. D.L1.red_x)")
