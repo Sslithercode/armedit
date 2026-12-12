@@ -572,3 +572,12 @@ def test_final_eval_hash_covers_direction_file_contents(scratch, monkeypatch):
     dcard("D.L1.b")
     out = sc.W.group_final_eval(sc.ctx, args)
     assert [x["cand"] for x in out.get("changed_after_held_out", [])] == ["D.L1.a"]
+
+
+def test_malformed_condition_is_value_error():
+    import pytest
+    from armedit.conditions import check_condition
+    for bad in ("holding == 1 and", "holding == 1 holding == 0"):
+        with pytest.raises(ValueError):
+            check_condition(bad, ["holding"])
+    check_condition("holding == 1 and (holding == 0 or holding == 1)", ["holding"])

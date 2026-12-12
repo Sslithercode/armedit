@@ -1327,13 +1327,17 @@ def design_unit(ctx, args):
     if struct_err:
         raise SystemExit(f"the add_unit spec doesn't apply: {struct_err}")
     scopes = [(m["scope"], f"member {m['name']} scope") for m in g.get("members", []) if m.get("scope")]
-    gscope = detector_gate_scope(task, gdir, below, (spec.get("detector") or {}).get("gate"))
+    dgate = (spec.get("detector") or {}).get("gate")
+    gscope = detector_gate_scope(task, gdir, below, dgate)
     if gscope:
         scopes.append(gscope)
     if getattr(args, "reuse_scope", None):
         scopes.append((args.reuse_scope, "--reuse-scope"))
     reuse = existing_detectors(task, pol, bank.load(ctx["run"], "train")["obs"], L, args.intended,
                                T.get("existing_detector_auc", 0.95), scopes)
+    if dgate is not None and not gscope:
+        reuse["gate_scope_skipped"] = (f"the detector's gate {dgate} has no condition over the variables (a hidden "
+                                       f"unit, or an input that isn't 0/1): not checked within it")
     if reuse.get("existing"):
         b = reuse["existing"][0]
         within = f" within {b['scope']}" if b["scope"] else ""

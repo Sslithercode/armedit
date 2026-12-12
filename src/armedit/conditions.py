@@ -35,6 +35,11 @@ def check_condition(expr, names):
     if rest or not _CMP.search(expr):
         raise ValueError(f"{expr!r} is not a variable or a condition (`name op number` joined by and / or, e.g. "
                          f"\"carry_red == 1 and grip_to_left_bin < 0.08\"); variables: {', '.join(names)}")
+    try:                                   # well-formed: a dry run on one row of zeros (no builtins)
+        eval_condition(expr, {n: np.zeros(1) for n in names})
+    except Exception as ex:
+        raise ValueError(f"{expr!r} is not a well-formed condition ({type(ex).__name__}: {ex}); conditions are "
+                         f"`name op number` joined by and / or, with parentheses") from None
 
 
 def eval_condition(expr, values):
