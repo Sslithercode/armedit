@@ -23,7 +23,7 @@ def test_skill_mentions_fix_round2():
     for text in (main, tools):
         assert "--zero-units" in text
         assert "--min-r2 0" in text
-        assert "beats_random:<member>" in text
+        assert "beats_random:joint" in text
         assert "carry_red == 1 and grip_to_left_bin < 0.08" in text
     assert "need no\ncoupling" in main or "need no coupling" in main
     assert "cards added later" in main and "cards added\nafter it ran" in tools

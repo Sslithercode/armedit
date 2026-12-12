@@ -2084,7 +2084,10 @@ def reach_request_check(reach, direction, size, tol, gap):
     return B.chk(value, need, ok)
 
 
-def goal_check(pred, direction, size, tol, largest=None):
+NOT_RECORDED = "not recorded (the rulebook predates per-direction reach: re-run group-rulebook)"
+
+
+def goal_check(pred, direction, size, tol, largest=None, recorded=True):
     """plan-check `goal:<member>`: the prediction is in the requested direction and >= (1 - tol) x size. `largest`
     is the rulebook's safe reach in the requested direction (None: there is none)."""
     need_size = round((1 - tol) * size, 6)
@@ -2092,9 +2095,10 @@ def goal_check(pred, direction, size, tol, largest=None):
     need = f"predicted {direction} by >= (1 - {tol}) x {size} = {need_size}"
     if not ok:
         need += (f"; the plan can't reach the goal: re-plan from the dose curves, or tell the user the largest safe "
-                 f"change ({largest if largest is not None else NO_REACH})")
+                 f"change ({largest if largest is not None else NO_REACH if recorded else NOT_RECORDED})")
     return B.chk({"prediction": pred, "direction": direction, "requested_size": size, "tolerance": tol,
-                  "largest_safe_change": largest if largest is not None else NO_REACH}, need, ok)
+                  "largest_safe_change": largest if largest is not None else NO_REACH if recorded else NOT_RECORDED},
+                 need, ok)
 
 
 def group_final_eval(ctx, args):
@@ -2491,7 +2495,8 @@ def plan_check(ctx, args):
         mn = c["member"]
         p = corrected[mn] if mn in corrected else (plan.get("prediction") or {}).get(mn)
         checks[f"goal:{mn}"] = goal_check(p, c.get("direction"), float(c.get("size", 0.2)), T["goal_tolerance"],
-                                          reach_in_direction(reach.get(mn), c.get("direction")))
+                                          reach_in_direction(reach.get(mn), c.get("direction")),
+                                          recorded=mn in reach)
     # the plan-check record: the prediction as written, and the corrected one (the combined run) where the singles
     # didn't add up; edit-check compares with the corrected prediction while plan.yaml is unchanged
     pc = {"plan_sha1": _plan_sha1(d), "prediction": plan.get("prediction") or {}, "corrected": corrected,
@@ -2832,15 +2837,32 @@ def edit_check(ctx, args):
     n_safe = int(sum(r_safe))
     # `beats_random` for the first requested member (its key as before), `beats_random:<member>` for every other one:
     # the same random edits, each member's change signed toward its own request
+    multi = len({c["member"] for c in req["change"]}) > 1
     for i, c in enumerate(req["change"]):
         mn, sg = c["member"], (-1 if c["direction"] == "decrease" else 1)
         if i and mn == pm:
             continue
         best_safe = max([sg * x[mn] for x, ok in zip(r_eff, r_safe) if ok], default=None)
-        checks["beats_random" if i == 0 else f"beats_random:{mn}"] = beats_random_check(
+        bc = beats_random_check(
             sg * e[mn], best_safe, n_safe, int(T.get("min_safe_random", 5)), n_random=len(rs),
             extra_value={"flip_input_baseline": [_input_name(task, i) for i in flip_pool]} if flipped else None,
             extra_weak=flip_weak)
+        if multi:      # several members: per member is information; `beats_random:joint` decides
+            bc = {**bc, "ok": True, "value": {**bc["value"], "beaten_on_this_member": not bc["ok"]},
+                  "need": "information (a random edit only beats a multi-member edit if it is as good on every "
+                          "requested member: beats_random:joint)"}
+        checks["beats_random" if i == 0 else f"beats_random:{mn}"] = bc
+    if multi:
+        signs = {c["member"]: (-1 if c["direction"] == "decrease" else 1) for c in req["change"]}
+        dom = sum(1 for x, ok in zip(r_eff, r_safe)
+                  if ok and all(sg * x[m] >= sg * e[m] for m, sg in signs.items()))
+        jc = beats_random_check(0.0, (0.0 if dom else None), n_safe, int(T.get("min_safe_random", 5)),
+                                n_random=len(rs), extra_weak=flip_weak)
+        jc["value"] = {"dominating_random_edits": dom, "safe_random": n_safe, "random_edits": len(rs),
+                       "members": sorted(signs)}
+        jc["need"] = ("no safe random edit of the same shape is as good as the edit on every requested member "
+                      f"(>= {int(T.get('min_safe_random', 5))} safe random edits to compare with)")
+        checks["beats_random:joint"] = jc
     # cards still hold on the val states
     edited, log = edit.apply(pol, ops)
     val = bank.load(ctx["run"], "val")["obs"]

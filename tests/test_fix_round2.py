@@ -448,9 +448,42 @@ def test_beats_random_per_member(scratch, monkeypatch):
     c = out["checks"]
     assert c["beats_random"]["ok"] and c["beats_random"]["value"]["edit"] == pytest.approx(0.05)
     assert "beats_random:red_x" not in c
-    assert c["beats_random:red_y"]["ok"] is False
+    # per member (information): a random edit moved red_y further, but it did nothing for red_x
+    assert c["beats_random:red_y"]["ok"] is True and c["beats_random:red_y"]["value"]["beaten_on_this_member"] is True
     assert c["beats_random:red_y"]["value"]["best_safe_random"] == pytest.approx(0.02)
-    assert "beats_random:red_y" in out["failed"]
+    # joint: no single safe random edit is as good on every requested member
+    assert c["beats_random:joint"]["ok"] is True and c["beats_random:joint"]["value"]["dominating_random_edits"] == 0
+    assert "beats_random:red_y" not in out["failed"] and "beats_random:joint" not in out["failed"]
+
+
+def test_beats_random_joint_fails_when_one_random_edit_does_the_whole_job(scratch, monkeypatch):
+    sc = scratch
+    _two_members(sc, monkeypatch)
+    base = {"mean_return": 1.0, "beh_red_x": 0.0, "beh_red_y": 0.0, "outcome_success": 1.0}
+    edited = {**base, "beh_red_x": 0.05, "beh_red_y": -0.01}
+    rand = {**base, "beh_red_x": 0.06, "beh_red_y": -0.02}
+    _use_runner(sc, monkeypatch, _StatRunner(sc.runner.base, base, edited, rand))
+    args = _edit(sc, [{"op": "shift", "layer": "L1", "card": "D.L1.y", "vector": {"n1": 0.1}, "amount": 1.0}],
+                 ["D.L1.y"])
+    d = sc.gdir / "edits" / "e"
+    B.write_yaml(d / "request.yaml", {"request": "x", "keep": [],
+                                      "change": [{"member": "red_x", "direction": "increase", "size": 0.03},
+                                                 {"member": "red_y", "direction": "decrease", "size": 0.01}]})
+    B.write_yaml(d / "plan.yaml", {"ops": B.read_yaml(d / "plan.yaml")["ops"], "cards": ["D.L1.y"],
+                                   "prediction": {"red_x": 0.05, "red_y": -0.01}})
+    out = sc.W.edit_check(sc.ctx, args)
+    c = out["checks"]
+    assert c["beats_random:joint"]["ok"] is False and c["beats_random:joint"]["value"]["dominating_random_edits"] >= 1
+    assert "beats_random:joint" in out["failed"]
+    assert c["beats_random"]["ok"] is True          # per member: information only in a multi-member request
+
+
+def test_goal_check_says_when_reach_was_never_recorded():
+    from armedit.workflow import goal_check
+    c = goal_check(0.01, "increase", 0.03, 0.15, None, recorded=False)
+    assert "not recorded" in str(c["value"]["largest_safe_change"])
+    c = goal_check(0.01, "increase", 0.03, 0.15, None)
+    assert c["value"]["largest_safe_change"] == "none in the requested direction"
 
 
 def test_safe_one_sided_neighbors():

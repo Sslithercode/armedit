@@ -219,7 +219,7 @@ that passed only because the comparison was too thin, marked `"weak": true`: rep
 | `final-eval --group G` | A | once per group version | test, test_rollouts |
 | `request-check --name N` | 6 | checks `reach:<member>`: rulebook reach in the requested direction ≥ 85% of the size (a gap doesn't excuse it); output `checks` (every value) and `reach_note`: reach is per member, plan-check checks the members together | val_rollouts |
 | `plan-check --name N` | 7 | `--approved-by user\|assumed`; checks `goal:<member>`: prediction in the requested direction, ≥ 85% of the size; `gate_crosstalk:<card>`: a gated shift must not move the plan's other gates (they leak: `probe --zero-units`, or dedicated detector units) | select |
-| `edit-check --group G --name N` | 8 | `--random 10`, `--save`; `beats_random` for the first requested member, `beats_random:<member>` for each other one (the same random edits) | val_rollouts |
+| `edit-check --group G --name N` | 8 | `--random 10`, `--save`; `beats_random` for the first requested member, `beats_random:<member>` for each other one (the same random edits); with several members those are information and `beats_random:joint` decides: it fails when a safe random edit is as good as the edit on every requested member | val_rollouts |
 | `edit-accept --name N` | after 8 | | |
 | `status` | any | | |
 | `verdict --cand C --kind failure_mode --reason ...` | 3-5 | `--member M[,M2]`; closes a unit candidate whose switch-off moves the member only by breaking the task: counts as done in steps 3-5 and in group-rulebook's card checks, listed under `failure_modes` | |
