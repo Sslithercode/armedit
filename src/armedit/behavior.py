@@ -275,10 +275,14 @@ def load_card(gdir, cid):
     return read_yaml(card_path(gdir, cid), None)
 
 
-def save_card(gdir, cid, section, data, weights):
+def save_card(gdir, cid, section, data, weights, version=None):
+    """`weights`: the policy hash the section was measured on; `version`: the run's version id (armedit.versions),
+    recorded alongside when known (`status` compares it to find stale cards)."""
     c = load_card(gdir, cid) or {"id": cid}
     c[section] = data
     c.setdefault("weights", {})[section] = weights
+    if version:
+        c.setdefault("version", {})[section] = version
     write_yaml(card_path(gdir, cid), c)
     return c
 

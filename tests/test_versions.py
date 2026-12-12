@@ -402,3 +402,168 @@ def test_cache_sidecar_base_id_and_busy_replace(sort_run, monkeypatch):
     side.unlink()
     with pytest.raises(ValueError, match="cache"):
         V.effective_policy(run, pol)
+
+
+# ---------------------------------------------------------------- Task 2: wired in (loading, edit-check, edit-accept, migration)
+
+SRC = HERE.parent / "src" / "armedit"
+EXAMPLES = SRC / "examples"
+BIG_BIAS = [{"op": "bias", "layer": "L2", "unit": u, "delta": 4.0} for u in range(0, 40)]
+
+
+def test_no_armedit_base_env(sort_run):
+    import os
+    from armedit.ops.context import context
+    hits = [str(p) for p in SRC.rglob("*.py") if "ARMEDIT_BASE" in p.read_text(encoding="utf8")]
+    assert not hits, hits
+    task, pol, run, root = sort_run
+    ctx = context("so100/sort", None, run=str(run))
+    assert "ARMEDIT_BASE" not in os.environ
+    assert ctx["version"].startswith("v-") and Path(ctx["task"].base).exists()
+
+
+def test_workers_use_active_version(sort_run):
+    """Rollout workers (spawned processes) run the active version: the base path is an init argument."""
+    from armedit import versions as V
+    from armedit.ops.context import context, runner
+    from armedit.rollouts import run_episode, summarize
+    task, pol, run, root = sort_run
+    st = V.Stack.load(run, pol)
+    st.append(V.make_layer(st.active, BIG_BIAS, group="g", name="n"))
+    st.save()
+    ctx = context("so100/sort", None, run=str(run))
+    assert ctx["version"] == st.active
+    edited = edit.apply(pol, BIG_BIAS)[0]
+    assert edit.identical(ctx["task"].load_policy(), edited)
+    seeds = [100, 101]
+    r = runner(ctx)
+    r.workers = 2
+    try:
+        got = r.stats(seeds)
+        assert r._pool is not None                     # the episodes ran in worker processes
+    finally:
+        r.close()
+        r.db.close()
+    want = summarize(task, [run_episode(task, edited, s) for s in seeds])
+    base = summarize(task, [run_episode(task, pol, s) for s in seeds])
+    same = lambda x, y: json.dumps(x, sort_keys=True) == json.dumps(y, sort_keys=True)   # NaN metrics included
+    assert same(got, want)
+    assert not same(got, base)
+
+
+def _example_ws(tmp_path, monkeypatch):
+    from armedit.workspace import init_workspace
+    monkeypatch.delenv("ARMEDIT_WORKSPACE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    ws = init_workspace(tmp_path / "ws")
+    shutil.copytree(SORT_RUN / "bank", ws.run_dir("so100/sort") / "bank")
+    return ws
+
+
+def test_edit_check_saves_layer_not_weights(tmp_path, monkeypatch):
+    from armedit import versions as V
+    from armedit.behavior import read_yaml
+    from armedit.ops import run_op
+    from armedit.task import Task, policy_hash
+    ws = _example_ws(tmp_path, monkeypatch)
+    d = ws.run_dir("so100/sort") / "groups" / "release_height" / "edits" / "lower_release"
+    (d / "policy_edited.pt").unlink()
+    got = run_op("edit-check", "so100/sort", ws, group="release_height", name="lower_release", random=2, save=True)
+    assert "version" not in got                       # the output keeps its keys (a golden compares it)
+    assert not (d / "policy_edited.pt").exists()
+    assert (d / "edit_log.json").exists()
+    layer = json.loads((d / "layer.json").read_text())
+    run = ws.run_dir("so100/sort")
+    st = V.Stack.load(run)
+    assert layer["parent"] == st.active
+    assert layer["verdict"]["passed"] == got["passed"]
+    assert layer["request"] and layer["plan"]["ops"]
+    op = layer["ops"][0]
+    assert isinstance(op["vector"], list) and op["vector_source"]["file"].endswith("D.input.grip_up.json")
+    pol = Task("so100/sort", workspace=ws.root).load_policy()
+    assert policy_hash(edit.apply(pol, layer["ops"])[0]) == layer["after"]
+    assert read_yaml(d / "edit_card.yaml")["version"] == st.active
+
+
+def _candidate(run, group, name, parent, ops, passed=True):
+    d = run / "groups" / group / "edits" / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "layer.json").write_text(json.dumps({"parent": parent, "ops": ops, "verdict": {"passed": passed, "failed": []},
+                                              "request": {"change": []}, "plan": {"ops": ops}}))
+    return d
+
+
+def test_accept_appends_and_refuses_stale_parent(tmp_path, monkeypatch):
+    from armedit import versions as V
+    from armedit.ops import OpRefused, run_op
+    from armedit.ops.context import context
+    ws = _example_ws(tmp_path, monkeypatch)
+    run = ws.run_dir("so100/sort")
+    v0 = context("so100/sort", ws)["version"]
+    ops1 = [{"op": "bias", "layer": "L2", "unit": 3, "delta": 0.1}]
+    ops2 = [{"op": "bias", "layer": "L2", "unit": 4, "delta": 0.1}]
+    _candidate(run, "release_height", "a", v0, ops1)
+    _candidate(run, "release_height", "b", v0, ops2)
+    _candidate(run, "release_height", "bad", v0, ops2, passed=False)
+
+    with pytest.raises(OpRefused, match="passed"):
+        run_op("edit-accept", "so100/sort", ws, group="release_height", name="bad")
+    out = run_op("edit-accept", "so100/sort", ws, group="release_height", name="a")
+    st = V.Stack.load(run)
+    assert out["accepted"] == V.edit_id(v0, ops1) and out["version"] == st.active != v0
+    assert [x["id"] for x in st.layers] == [out["accepted"]]
+    assert context("so100/sort", ws)["version"] == st.active
+    with pytest.raises(OpRefused, match="the stack moved since edit-check; re-run edit-check"):
+        run_op("edit-accept", "so100/sort", ws, group="release_height", name="b")
+    assert len(V.Stack.load(run).layers) == 1
+
+    # an unpassed check with --force-reason: accepted (on the active version), logged to decisions.md
+    _candidate(run, "release_height", "bad", st.active, ops2, passed=False)
+    out2 = run_op("edit-accept", "so100/sort", ws, group="release_height", name="bad", force_reason="user insists")
+    assert out2["version"] == V.Stack.load(run).active
+    assert "user insists" in (run / "groups" / "release_height" / "decisions.md").read_text(encoding="utf8")
+
+
+def test_migration_current_pt_once(sort_run):
+    from armedit import versions as V
+    from armedit.ops.context import context
+    task, pol, run, root = sort_run
+    merged = edit.apply(pol, BIG_BIAS)[0]
+    (run / "base").mkdir()
+    save_torch(merged, run / "base" / "current.pt")
+    hist = [{"version": 1, "from": "g/n", "weights": "abc"}]
+    (run / "base" / "versions.json").write_text(json.dumps(hist))
+    ctx = context("so100/sort", None, run=str(run))
+    import yaml
+    sy = run / "versions" / "stack.yaml"
+    d = yaml.safe_load(sy.read_text())
+    assert d["base"] == V.base_id(merged) and d["base_source"] == "merged: base/current.pt"
+    assert d["base_manifest"]["history"] == hist and d["layers"] == []
+    assert edit.identical(ctx["task"].load_policy(), merged)
+    text, v = sy.read_text(), ctx["version"]
+    ctx2 = context("so100/sort", None, run=str(run))      # nothing re-imported on the next command
+    assert sy.read_text() == text and ctx2["version"] == v
+    assert edit.identical(ctx2["task"].load_policy(), merged)
+
+
+def test_old_policy_edited_still_loads(sort_run):
+    from armedit.ops import run_op
+    from armedit.ops.context import context
+    for p in EXAMPLES.rglob("policy_edited.pt"):
+        assert load_torch(p) is not None, p
+    task, pol, run, root = sort_run
+    ops = [{"op": "bias", "layer": "L2", "unit": 3, "delta": 0.3}]
+    # an old edit: policy_edited.pt + edit_log.json
+    edited, log = edit.apply(pol, ops)
+    old = run / "edits" / "old"
+    old.mkdir(parents=True)
+    save_torch(edited, old / "policy_edited.pt")
+    (old / "edit_log.json").write_text(json.dumps({"ops": log}, default=float))
+    assert run_op("edit-undo", "so100/sort", None, run=str(run), name="old")["restored_matches_original"] is True
+    # a new edit: layer.json + edit_log.json, no weights
+    v = context("so100/sort", None, run=str(run))["version"]
+    new = run / "edits" / "new"
+    new.mkdir(parents=True)
+    (new / "layer.json").write_text(json.dumps({"parent": v, "ops": ops}))
+    (new / "edit_log.json").write_text(json.dumps({"ops": log}, default=float))
+    assert run_op("edit-undo", "so100/sort", None, run=str(run), name="new")["restored_matches_original"] is True

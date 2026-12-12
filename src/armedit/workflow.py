@@ -9,20 +9,18 @@ Steps and commands:
     4   coupling         inside / outside / unit-to-unit (compensation)
     5   sensitivity      dose curves, safe range, efficiency
     A   group-rulebook, final-eval --group
-    6   request-check    7  plan-check    8  edit-check --group    edit-accept (stack edits)
+    6   request-check    7  plan-check    8  edit-check --group    edit-accept (appends a layer: armedit.versions)
 """
 
 import json
-import shutil
 from pathlib import Path
 
 import numpy as np
 
-from . import analysis, bank, edit
+from . import analysis, bank, edit, versions
 from . import behavior as B
 from .analysis import forward, live_units, readout_push
 from .conditions import variable_values
-from .policy import load_torch, save_torch
 from .rollouts import Runner
 from .structure import correlated_clusters
 from .task import policy_hash  # noqa: F401  (also used as workflow.policy_hash by ops/inspect.py)
@@ -902,7 +900,7 @@ def check_mechanism(ctx, args, test=False):
                "strength": args.strength if tonic else None, "meaning": args.meaning,
                "fire_threshold": thr, "verified": res["passed"], "checks": res}
         mech[mn], took = B.keep_best(mech.get(mn), new, getattr(args, "replace", False))
-        B.save_card(gdir, args.unit, "mechanism", mech, policy_hash(r.base))
+        B.save_card(gdir, args.unit, "mechanism", mech, policy_hash(r.base), ctx.get("version"))
         res["saved_to"] = str(B.card_path(gdir, args.unit))
         if not took:
             res["kept_earlier_rule"] = {"fires_when": mech[mn].get("fires_when"), "verified": mech[mn].get("verified"),
@@ -961,7 +959,7 @@ def set_type(ctx, args, test=False):
         new = {"kind": "set", "type": kind, "fires_when": getattr(args, "fires_when", None),
                "meaning": args.meaning, "verified": res["passed"], "checks": res}
         mech[mn], took = B.keep_best(mech.get(mn), new, getattr(args, "replace", False))
-        B.save_card(gdir, cid, "mechanism", mech, policy_hash(r.base))
+        B.save_card(gdir, cid, "mechanism", mech, policy_hash(r.base), ctx.get("version"))
         res["saved_to"] = str(B.card_path(gdir, cid))
         if not took:
             res["kept_earlier_rule"] = {"fires_when": mech[mn].get("fires_when"), "verified": mech[mn].get("verified"),
@@ -1426,6 +1424,8 @@ def design_unit(ctx, args):
                                         "checks": checks, "silent_check": silent_info})}
         card["mechanism"] = mech
         card.setdefault("weights", {})["mechanism"] = policy_hash(pol)
+        if ctx.get("version"):
+            card.setdefault("version", {})["mechanism"] = ctx["version"]
         B.write_yaml(B.card_path(gdir, cid), card)
         res["saved_to"] = str(B.card_path(gdir, cid))
         _record_cards(gdir, g)
@@ -1501,7 +1501,7 @@ def coupling(ctx, args):
         # amount 0 (or no action): the unit only detects (other ops gate on it); adding it changes nothing downstream
         out = {"cand": args.cand, "not_applicable": PURE_DETECTOR, "at_amount": float(card["op"].get("amount", 1.0)),
                "op_hash": _op_hash(card["op"])}
-        B.save_card(gdir, args.cand, "coupling", out, policy_hash(pol))
+        B.save_card(gdir, args.cand, "coupling", out, policy_hash(pol), ctx.get("version"))
         _record_cards(gdir, g)
         return out
     s = seeds(ctx, "screen")
@@ -1633,7 +1633,7 @@ def coupling(ctx, args):
     if _is_new_unit(card):
         out["at_amount"] = float(card["op"].get("amount", 1.0))
         out["firing_overlap_note"] = "share of the states where the new unit is on (s > 0.5) inside each scope"
-    B.save_card(gdir, args.cand, "coupling", out, policy_hash(pol))
+    B.save_card(gdir, args.cand, "coupling", out, policy_hash(pol), ctx.get("version"))
     _record_cards(gdir, g)
     if touched:
         out["note"] = ("touches neighbor(s) " + ", ".join(touched) +
@@ -1869,7 +1869,7 @@ def sensitivity(ctx, args):
         out["other_curves"] = others
     elif prev.get("other_curves"):
         out["other_curves"] = prev["other_curves"]
-    B.save_card(gdir, args.cand, "sensitivity", out, policy_hash(pol))
+    B.save_card(gdir, args.cand, "sensitivity", out, policy_hash(pol), ctx.get("version"))
     _record_cards(gdir, g)
     compact = {k: v for k, v in out.items() if k not in ("curve", "strongest_member_alone")}
     compact["curve"] = [{k: x[k] for k in ("value", "safe", "member_change", "neighbor_change", "return_frac", "usable_for")}
@@ -1951,7 +1951,7 @@ def group_rulebook(ctx, args):
                                        **({"failure_mode": True} if cid in failure else {})},
                                       "mechanism + coupling + sensitivity, a recorded gap, or a failure-mode verdict",
                                       (c.get("mechanism") and c.get("coupling") and c.get("sensitivity")) or cid in gap_names)
-    book = {"group": g["name"], "weights": policy_hash(pol), "members": {}, "subsets": B.read_yaml(gdir / "subsets.yaml", {}),
+    book = {"group": g["name"], "weights": policy_hash(pol), "version": ctx.get("version"), "members": {}, "subsets": B.read_yaml(gdir / "subsets.yaml", {}),
             "gaps": [x for x in gaps if x.get("kind") != "failure_mode"],
             # units whose switch-off moves a member only by breaking the task: failure modes, not edit handles
             "failure_modes": [x for x in gaps if x.get("kind") == "failure_mode"]}
@@ -2913,13 +2913,23 @@ def edit_check(ctx, args):
     fails = [k for k, c in checks.items() if not c["ok"]]
     weak = B.weak_checks(checks)
     if args.save:
-        save_torch(edited, d / "policy_edited.pt")
+        # the layer candidate (edit-accept appends it to the stack): self-contained ops, no weights file
+        lops = versions.resolve_layer_ops(pol, plan["ops"], task, ctx.get("root"), run=ctx["run"], gdir=gdir)
+        if not edit.identical(edit.apply(pol, lops)[0], edited):
+            raise SystemExit("edit-check --save: the resolved layer ops don't give the checked weights; not saved")
+        p7 = B.status(gdir).get("checkpoints", {}).get("7_plan") or {}
+        approved = ((p7.get("checks") or {}).get("user_approved") or {}).get("value") if p7.get("edit") == args.name \
+            else None
+        (d / "layer.json").write_text(json.dumps(versions.plain(
+            {"parent": ctx.get("version"), "group": g["name"], "name": args.name, "request": req, "plan": plan,
+             "verdict": {"passed": passed, "failed": fails, "weak_checks": weak}, "approved_by": approved,
+             "after": policy_hash(edited), "ops": lops}), indent=1))
         (d / "edit_log.json").write_text(json.dumps({"ops": log, "base_weights": policy_hash(pol)}, indent=1, default=float))
         B.write_yaml(d / "edit_card.yaml", {"request": req, "plan": plan,
                                             **({"corrected_prediction": corr} if corr else {}),
                                             "effects_val": e, "checks": checks,
                                             "weak_checks": weak, "card_checks": rows, "passed": passed,
-                                            "base_weights": policy_hash(pol)})
+                                            "base_weights": policy_hash(pol), "version": ctx.get("version")})
         for cid, cops in _group_ops_by_card(plan, ops).items():
             card = B.load_card(gdir, cid)
             if card is not None:
@@ -2955,23 +2965,39 @@ def _group_ops_by_card(plan, ops):
 
 
 def edit_accept(ctx, args):
-    """Make an edited policy the new base: later commands load it (stacked edits). Cards keep the
-    weights hash they were measured on; `status` lists cards measured on an older version."""
-    d = B.group_dir(ctx["run"], args.group) / "edits" / args.name
-    src = d / "policy_edited.pt"
-    if not src.exists():
-        raise SystemExit("run edit-check --save first")
-    bd = ctx["run"] / "base"
-    bd.mkdir(exist_ok=True)
-    versions = json.loads((bd / "versions.json").read_text()) if (bd / "versions.json").exists() else []
-    v = len(versions) + 1
-    shutil.copy(src, bd / f"v{v}.pt")
-    shutil.copy(src, bd / "current.pt")
-    h = policy_hash(load_torch(src))
-    versions.append({"version": v, "from": f"{args.group}/{args.name}", "weights": h})
-    (bd / "versions.json").write_text(json.dumps(versions, indent=1))
-    return {"accepted": f"v{v}", "weights": h,
-            "note": "cards measured on other weights are now stale; `status` lists them. Re-run check-rule/coupling/"
+    """Append a checked edit to the run's stack as a layer (armedit.versions): later commands load the new active
+    version. The edit's saved edit-check (edits/<name>/layer.json, from edit-check --save) must have passed, unless
+    --force-reason (logged to decisions.md), and must have been built on the active version. Cards keep the version
+    they were measured on; `status` lists cards measured on another version."""
+    gdir = B.group_dir(ctx["run"], args.group)
+    d = gdir / "edits" / args.name
+    cand = d / "layer.json"
+    if not cand.exists():
+        raise SystemExit("run edit-check --save first" + (" (this edit was saved before versioning: its "
+                                                          "policy_edited.pt is not a layer; re-run edit-check --save)"
+                                                          if (d / "policy_edited.pt").exists() else ""))
+    lay = json.loads(cand.read_text())
+    verdict = lay.get("verdict") or {}
+    if not verdict.get("passed"):
+        if not args.force_reason:
+            raise SystemExit(json.dumps({"refused": True, "why": f"the saved edit-check of {args.name} has not passed",
+                                         "failed": verdict.get("failed"),
+                                         "how": "fix the edit and re-run edit-check --save, or re-run with "
+                                                "--force-reason '<why>' (logged to decisions.md)"}))
+        B.decision(gdir, f"accepted edit {args.name} although its edit-check failed {verdict.get('failed')}: "
+                         f"{args.force_reason}")
+    stack = versions.Stack.load(ctx["run"])
+    if lay.get("parent") != stack.active:
+        raise SystemExit(f"the stack moved since edit-check; re-run edit-check (the edit was checked on "
+                         f"{lay.get('parent')}, the active version is {stack.active})")
+    fields = {k: lay.get(k) for k in ("group", "name", "request", "plan", "verdict", "approved_by", "after")}
+    fields["group"], fields["name"] = args.group, args.name
+    if args.force_reason and not verdict.get("passed"):
+        fields["forced"] = args.force_reason
+    layer = stack.append(versions.make_layer(lay["parent"], lay["ops"], **fields))
+    stack.save()
+    return {"accepted": layer["id"], "version": stack.active,
+            "note": "cards measured on another version are now stale; `status` lists them. Re-run check-rule/coupling/"
                     "sensitivity for the cards a new request relies on."}
 
 
@@ -2982,11 +3008,15 @@ def show_status(ctx, args):
         _record_cards(gdir, B.load_group(gdir))      # recompute steps 3-5 from the cards and gaps as they are now
     st = B.status(gdir)
     cur = policy_hash(ctx["task"].load_policy())
-    stale = sorted({c["id"] for c in B.cards(gdir) for w in (c.get("weights") or {}).values() if w != cur})
+    ver = ctx.get("version")
+    # a section measured with a version is stale on another version; one with only a weights hash (measured before
+    # versioning) compares the weights hash, as before
+    stale = sorted({c["id"] for c in B.cards(gdir) for sec, w in (c.get("weights") or {}).items()
+                    if ((c.get("version") or {}).get(sec) != ver if (c.get("version") or {}).get(sec) else w != cur)})
     return {"group": args.group, "current": st.get("current"), "next": st.get("next"),
             "checkpoints": {k: {"passed": v["passed"], "failed": [c for c, x in v["checks"].items() if not x.get("ok")],
                                 **({"not_applicable": v.get("reason") or True} if v.get("not_applicable") else {}),
                                 **({"weak": v["weak_checks"]} if v.get("weak_checks") else {}),
                                 **({"info": v["info"]} if v.get("info") else {})}
                             for k, v in st.get("checkpoints", {}).items()},
-            "final_evals": st.get("final_evals"), "stale_cards": stale, "weights": cur}
+            "final_evals": st.get("final_evals"), "stale_cards": stale, "weights": cur, "version": ver}

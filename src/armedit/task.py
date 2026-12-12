@@ -18,7 +18,6 @@ Optional:
 """
 
 import hashlib
-import os
 import importlib.util
 import sys
 from pathlib import Path
@@ -40,10 +39,13 @@ DEFAULT_SEEDS = {
 class Task:
     """What the tools run against. `source` is a TaskSpec, a registry name ("so100/sort") or the path of a
     task adapter file. `ref` is the string a worker process rebuilds the task from (registry name or
-    absolute adapter path); `workspace` (a Path or None) is where non-built-in names are looked up."""
+    absolute adapter path); `workspace` (a Path or None) is where non-built-in names are looked up. `base` (a Path
+    or None): the weights file load_policy() loads instead of the task's default policy: the run's active version
+    (armedit.ops.context sets it; rollout workers receive it as an init argument)."""
 
-    def __init__(self, source, workspace=None):
+    def __init__(self, source, workspace=None, base=None):
         self.workspace = Path(workspace).resolve() if workspace is not None else None
+        self.base = Path(base) if base is not None else None
         self.path, self.mod, self.spec, self.source_file = None, None, None, None
         if _is_adapter_path(source):
             self._load_adapter(Path(source).resolve())
@@ -85,12 +87,11 @@ class Task:
         return self.spec.make_env() if self.spec else self.mod.make_env()
 
     def load_policy(self):
-        # Accepted edits stack: `armedit edit-accept` saves the current weights version and points
-        # ARMEDIT_BASE at it (set by armedit.ops.context for every command, inherited by rollout workers).
-        override = os.environ.get("ARMEDIT_BASE")
-        if override and Path(override).exists():
+        # the run's active version (base + accepted edit layers, armedit.versions): set explicitly, never read from
+        # the environment
+        if self.base is not None:
             from .policy import load_torch
-            return load_torch(override)
+            return load_torch(self.base)
         if self.spec is None:
             return self.mod.load_policy()
         # a workspace task file's policy lives in <workspace>/models/ (armedit train's default output)

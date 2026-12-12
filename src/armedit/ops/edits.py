@@ -140,10 +140,24 @@ def cmd_edit_check(ctx, args):
 
 
 def cmd_edit_undo(ctx, args):
+    """Undo a saved edit and check the result is the policy it was made on. An old edit keeps its weights
+    (policy_edited.pt, loaded by path); a layer edit (layer.json: ops on a parent version) is rebuilt by applying
+    its ops to the active version, which must be that parent."""
     d = ctx["run"] / "edits" / args.name
     log = json.loads((d / "edit_log.json").read_text())["ops"]
-    restored = edit.undo(load_torch(d / "policy_edited.pt"), log)
-    ok = edit.identical(restored, ctx["task"].load_policy())
+    current = ctx["task"].load_policy()
+    if (d / "policy_edited.pt").exists():
+        edited = load_torch(d / "policy_edited.pt")
+    elif (d / "layer.json").exists():
+        lay = json.loads((d / "layer.json").read_text())
+        if lay.get("parent") != ctx.get("version"):
+            raise SystemExit(f"edit-undo: {args.name} was made on {lay.get('parent')}, the active version is "
+                             f"{ctx.get('version')}")
+        edited = edit.apply(current, lay["ops"])[0]
+    else:
+        raise SystemExit(f"edit-undo: {d} holds neither policy_edited.pt nor layer.json; run edit-check --save first")
+    restored = edit.undo(edited, log)
+    ok = edit.identical(restored, current)
     if ok:
         save_torch(restored, d / "policy_restored.pt")
     return emit(ctx, "edit-undo", {"restored_matches_original": ok, "saved": str(d / "policy_restored.pt") if ok else None}, args.name)

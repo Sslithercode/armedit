@@ -7,7 +7,8 @@ Ids (12 hex of sha256):
 Canonical JSON = json.dumps(obj, sort_keys=True, separators=(",", ":")), floats as Python floats.
 
 Files, under the run directory:
-  versions/stack.yaml           {base, layers: [{id, enabled, verified_on}], active}
+  versions/stack.yaml           {base, [base_source, base_manifest,] layers: [{id, enabled, verified_on}], active};
+                                base_source "merged: base/current.pt" for an old run imported once (run_base)
   versions/layers/<id>.json     one layer: {id, parent, created, group, name, ops, request, plan, verdict,
                                 approved_by, after}; ops are self-contained (see resolve_layer_ops)
   versions/cache/<v>.pt         the effective policy of version v (disposable), with <v>.json {weights_hash}
@@ -264,11 +265,14 @@ class Stack:
     """versions/stack.yaml: {base, layers: [{id, enabled, verified_on}], active}. `active` is the version of a prefix
     of `layers` (its enabled ones): the whole stack unless an earlier version was checked out."""
 
-    def __init__(self, run_dir, base, layers=None, active=None):
+    def __init__(self, run_dir, base, layers=None, active=None, meta=None):
         self.run_dir = Path(run_dir)
         self.base = base
         self.layers = [dict(x) for x in layers or []]
         self.active = active if active is not None else self.head()
+        # other stack.yaml fields, kept as they are: base_source ("merged: <path relative to the run>" when the base
+        # is a merged weights file, e.g. an old run's base/current.pt) and base_manifest (that file's history)
+        self.meta = dict(meta or {})
 
     @property
     def path(self):
@@ -281,7 +285,8 @@ class Stack:
         p = versions_dir(run_dir) / "stack.yaml"
         if p.exists():
             d = yaml.safe_load(p.read_text()) or {}
-            st = cls(run_dir, d["base"], d.get("layers") or [], d.get("active"))
+            st = cls(run_dir, d["base"], d.get("layers") or [], d.get("active"),
+                     {k: v for k, v in d.items() if k not in ("base", "layers", "active")})
             st._prefix()                 # a hand-edited active that names no prefix is refused here
             return st
         if base_policy is None:
@@ -291,8 +296,9 @@ class Stack:
         return st
 
     def save(self):
-        d = {"base": self.base, "layers": [{"id": x["id"], "enabled": bool(x["enabled"]),
-                                            "verified_on": x.get("verified_on")} for x in self.layers],
+        d = {"base": self.base, **self.meta,
+             "layers": [{"id": x["id"], "enabled": bool(x["enabled"]), "verified_on": x.get("verified_on")}
+                        for x in self.layers],
              "active": self.active}
         _write_atomic(self.path, yaml.safe_dump(d, sort_keys=False))
         return self.path
@@ -485,3 +491,33 @@ def effective_policy(run_dir, base_policy, stack=None):
             raise ValueError(f"the cache sidecar {side} is held by another process and doesn't match version "
                              f"{version}; remove it and retry")
     return pol, version, path
+
+
+# ---------------------------------------------------------------- a run's base
+
+MERGED = "merged: "
+
+
+def run_base(run_dir, load_default):
+    """(stack, base policy) of a run. `load_default()` loads the task's default policy (called only when the base
+    is that policy). With no versions/stack.yaml yet the stack is created: an old run with base/current.pt (today's
+    edit-accept) is imported once as a merged base (base_source "merged: base/current.pt", base_manifest {history:
+    base/versions.json}); otherwise the base is the default policy. The old files are left in place."""
+    run_dir = Path(run_dir)
+    if (versions_dir(run_dir) / "stack.yaml").exists():
+        st = Stack.load(run_dir)
+        src = st.meta.get("base_source")
+        if isinstance(src, str) and src.startswith(MERGED):
+            return st, load_torch(run_dir / src[len(MERGED):])
+        return st, load_default()
+    cur = run_dir / "base" / "current.pt"
+    if cur.exists():
+        pol = load_torch(cur)
+        vj = run_dir / "base" / "versions.json"
+        hist = json.loads(vj.read_text()) if vj.exists() else []
+        st = Stack(run_dir, base_id(pol), meta={"base_source": MERGED + "base/current.pt",
+                                                "base_manifest": {"history": hist}})
+        st.save()
+        return st, pol
+    pol = load_default()
+    return Stack.load(run_dir, pol), pol

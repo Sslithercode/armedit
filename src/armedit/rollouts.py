@@ -66,10 +66,12 @@ def run_episode(task, policy, seed, spec=None, record=False, behaviors=None):
 _W = {}
 
 
-def _init(task_ref, workspace=None):
+def _init(task_ref, workspace=None, base=None):
+    """A worker: `base` is the weights file of the run's active version (Task.base; built and verified by the parent
+    before any worker starts), so a worker loads it by path."""
     import torch
     torch.set_num_threads(1)
-    _W["task"] = Task(task_ref, workspace)
+    _W["task"] = Task(task_ref, workspace, base)
     _W["base"] = _W["task"].load_policy()
     _W["edits"] = {}
 
@@ -182,7 +184,7 @@ class Runner:
         if self._pool is None:
             from concurrent.futures import ProcessPoolExecutor
             self._pool = ProcessPoolExecutor(self.workers, mp_context=mp.get_context("spawn"), initializer=_init,
-                                             initargs=(self.task.ref, self.task.workspace))
+                                             initargs=(self.task.ref, self.task.workspace, getattr(self.task, "base", None)))
             atexit.register(self.close)
         return self._pool
 

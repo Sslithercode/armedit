@@ -2,7 +2,6 @@
 choices and help, and `run_op`, which runs one of them and returns its result."""
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Callable
@@ -245,22 +244,23 @@ def make_args(cmd: Command, kwargs: dict) -> SimpleNamespace:
 
 def run_op(name: str, task, workspace, /, *, run=None, argv=None, **kwargs) -> dict:
     """Run one command and return its result. `task`: registry name ("so100/sort") or adapter path. The run folder
-    is the workspace's (runs/<robot>/<task>) unless `run` names one; stacked edits (base/current.pt) set
-    ARMEDIT_BASE for the call. The result is saved to results/<cmd>[-target].json and logged to log.jsonl. A
+    is the workspace's (runs/<robot>/<task>) unless `run` names one; the run's active version (accepted edit layers,
+    armedit.versions) is what the call loads (ctx["version"], Task.base). The result is saved to results/<cmd>[-target].json and logged to log.jsonl. A
     refusal (checkpoint gate and similar) raises OpRefused, a SystemExit carrying the refusal message.
 
     Relative `file` paths stored in run files (plan.yaml `vector: {file: runs/...}`, cards' direction_file) are
     read from ctx["root"]: the workspace root in the workspace's run folder; with an explicit `run`, the current
     folder (the compatibility path). The process's current folder is never changed.
 
-    Not thread-safe: one call at a time per process. A call sets process-global state: the ARMEDIT_BASE
-    environment variable (inherited by rollout workers), the module global behavior.ABSOLUTE, and sys.modules
-    entries for adapter files; overlapping calls on different runs could load or cache the wrong weights."""
+    Not thread-safe: one call at a time per process. The weights a call loads are no longer process-global (no
+    environment variable: the active version's file is the call's own Task.base, passed explicitly to its rollout
+    workers), but a call still sets the module global behavior.ABSOLUTE (absolute-change behaviors of a group) and
+    sys.modules entries for adapter files, so overlapping calls on different groups could compute the wrong
+    effects."""
     if name not in COMMANDS:
         raise KeyError(f"unknown command {name!r}; commands: {', '.join(COMMANDS)}")
     cmd = COMMANDS[name]
     args = make_args(cmd, kwargs)
-    saved_base = os.environ.get("ARMEDIT_BASE")
     ctx = None
     try:
         ctx = context(task, workspace, run, argv if argv is not None else default_argv(name, task, kwargs))
@@ -275,7 +275,3 @@ def run_op(name: str, task, workspace, /, *, run=None, argv=None, **kwargs) -> d
         if ctx is not None and "runner" in ctx:
             ctx["runner"].close()
             ctx["runner"].db.close()
-        if saved_base is None:
-            os.environ.pop("ARMEDIT_BASE", None)
-        else:
-            os.environ["ARMEDIT_BASE"] = saved_base

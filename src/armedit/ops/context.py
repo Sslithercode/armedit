@@ -2,11 +2,11 @@
 `emit`, which saves results/<command>.json and appends a log.jsonl line."""
 from __future__ import annotations
 
+import copy
 import json
-import os
 import time
 
-from .. import __version__, checks, rollouts
+from .. import __version__, checks, rollouts, versions
 from ..task import Task, run_dir
 
 
@@ -57,22 +57,35 @@ def legacy_key(task):
 def context(task, workspace, run=None, argv=None):
     """task: a Task, a registry name or an adapter path. run: an explicit run folder (relative to the current
     folder, as the compatibility --run); otherwise the workspace's run folder for the task (with no workspace,
-    runs/<task NAME> under the current folder)."""
+    runs/<task NAME> under the current folder).
+
+    The run's active version (armedit.versions) is built here, in this process, before any rollout worker starts:
+    its effective policy is cached at versions/cache/<version>.pt, `task.base` is set to that file (workers get the
+    same path as an init argument) and ctx["version"] to its id. The first command on a run creates its stack (an
+    old run's base/current.pt is imported once as a merged base). A Task passed in is copied, not changed."""
     ws_root = workspace.root if workspace is not None else None
-    t = task if isinstance(task, Task) else Task(task, workspace=ws_root)
+    t = copy.copy(task) if isinstance(task, Task) else Task(task, workspace=ws_root)
     if run:
         rd = run_dir(t, run)
     elif workspace is not None:
         rd = workspace.run_dir(legacy_key(t))
     else:
         rd = run_dir(t)
-    if (rd / "base" / "current.pt").exists():      # stacked edits (edit-accept): later commands use them
-        os.environ["ARMEDIT_BASE"] = str((rd / "base" / "current.pt").resolve())
+    t.base, version = None, None
+    try:
+        stack, base = versions.run_base(rd, t.load_policy)
+    except FileNotFoundError:
+        if (versions.versions_dir(rd) / "stack.yaml").exists():
+            raise
+        stack = None                 # no policy yet (a workspace task not trained yet): nothing to version
+    if stack is not None:
+        _, version, path = versions.effective_policy(rd, base, stack)
+        t.base = path.resolve()
     # root: where relative file paths stored in run files are read from (None: the current folder, the
     # compatibility path)
     root = workspace.root if (workspace is not None and not run) else None
     return {"task": t, "run": rd, "root": root, "argv": list(argv or []), "t0": time.time(),
-            "T": checks.thresholds(rd)}
+            "T": checks.thresholds(rd), "version": version}
 
 
 def runner(ctx, group=None):

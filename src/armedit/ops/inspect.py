@@ -273,6 +273,8 @@ def cmd_probe(ctx, args):
                                                            "remove_random_direction_score", "used_beyond_random", "null_kind", "states")}}
         card["mechanism"] = mech
         card.setdefault("weights", {})["mechanism"] = workflow.policy_hash(pol)
+        if ctx.get("version"):
+            card.setdefault("version", {})["mechanism"] = ctx["version"]
         B.write_yaml(B.card_path(gdir, args.cand), card)
         out["saved_card"] = str(B.card_path(gdir, args.cand))
         out["saved"] = {"card": args.cand, "direction_file": card["direction_file"]}
