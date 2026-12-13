@@ -98,6 +98,23 @@ class Task:
         models = self.workspace / "models" if (self.source_file is not None and self.workspace is not None) else None
         return self.spec.load_default_policy(models)
 
+    def policy_file(self):
+        """The file the task's default policy is loaded from (None when a loader function hides it): a classic
+        adapter's MODEL, <workspace>/models/<default_model> for a workspace task file, else the package's model."""
+        if self.spec is None:
+            m = getattr(self.mod, "MODEL", None)
+            return Path(m) if m else None
+        if getattr(self.spec, "policy_loader", None) is not None:
+            return None
+        if self.source_file is not None and self.workspace is not None:
+            return self.workspace / "models" / self.spec.default_model
+        try:
+            from importlib.resources import files
+            p = Path(str(files(f"armedit.tasks.{self.spec.robot}").joinpath("models", self.spec.default_model)))
+        except (ModuleNotFoundError, TypeError, ValueError):
+            return None
+        return p if p.is_file() else None
+
     def outcome(self, last_reward, terminated, truncated, info):
         fn = self.spec.outcome if self.spec else getattr(self.mod, "outcome", None)
         if fn is not None:

@@ -9,8 +9,11 @@ Canonical JSON = json.dumps(obj, sort_keys=True, separators=(",", ":")), floats 
 Files, under the run directory:
   versions/stack.yaml           {base, [base_source, base_manifest,] layers: [{id, enabled, verified_on,
                                 [unverified]}], active}; base_source "merged: base/current.pt" for an old run
-                                imported once (run_base); unverified: true when the layers below it changed since
-                                it was checked (mark_unverified; cleared by `verify`)
+                                imported once (run_base); base_manifest: the history that came with the base (an
+                                old run's base/versions.json, or the <policy file>.manifest.json of a merged edit
+                                used as the task's policy); unverified: true when the layers below it changed since
+                                it was checked (mark_unverified), when it was accepted with --force-reason over a
+                                failed edit-check, or when `verify` failed; cleared by a passing `verify`
   versions/index.json           {version: [enabled layer ids]} of every version the stack has held (so `diff` can
                                 name a version that is no longer a prefix of the stack)
   versions/layers/<id>.json     one layer: {id, parent, created, group, name, ops, request, plan, verdict,
@@ -404,7 +407,8 @@ class Stack:
 
     def append(self, layer):
         """Save the layer file and add it on top, enabled (verified_on = its parent); it becomes active. The layer
-        must be built on the active version, which must be the head (linear history)."""
+        must be built on the active version, which must be the head (linear history). A layer accepted over a failed
+        edit-check (`forced`) was never verified: verified_on None, unverified until `verify` passes."""
         layer = plain(layer)
         if "id" not in layer:
             layer["id"] = edit_id(layer.get("parent"), layer.get("ops") or [])
@@ -419,7 +423,10 @@ class Stack:
         if "needs" not in layer:
             layer["needs"] = unit_needs(layer.get("ops") or [])
         write_layer(self.run_dir, layer)
-        self.layers.append({"id": layer["id"], "enabled": True, "verified_on": layer["parent"]})
+        if layer.get("forced"):
+            self.layers.append({"id": layer["id"], "enabled": True, "verified_on": None, "unverified": True})
+        else:
+            self.layers.append({"id": layer["id"], "enabled": True, "verified_on": layer["parent"]})
         self.active = self.head()
         return layer
 
@@ -466,6 +473,8 @@ def _load_cached(path):
         want = json.loads(side.read_text())
         pol = load_torch(path)
     except Exception:
+        return None
+    if not isinstance(want, dict):
         return None
     return pol if want.get("weights_hash") and want.get("base_id") and _stamp(pol) == \
         {k: want.get(k) for k in ("weights_hash", "base_id")} else None
@@ -576,17 +585,24 @@ def effective_policy(run_dir, base_policy, stack=None):
 MERGED = "merged: "
 
 
-def run_base(run_dir, load_default):
+def run_base(run_dir, load_default, base_file=None):
     """(stack, base policy) of a run. `load_default()` loads the task's default policy (called only when the base
     is that policy). With no versions/stack.yaml yet the stack is created: an old run with base/current.pt (today's
     edit-accept) is imported once as a merged base (base_source "merged: base/current.pt", base_manifest {history:
-    base/versions.json}); otherwise the base is the default policy. The old files are left in place."""
+    base/versions.json}); otherwise the base is the default policy, and when its file (`base_file`) has a
+    <file>.manifest.json next to it (a merged edit used as the task's policy) that manifest is recorded as
+    base_manifest. The old files are left in place. A merged base file that has gone missing is a ValueError naming
+    it."""
     run_dir = Path(run_dir)
     if (versions_dir(run_dir) / "stack.yaml").exists():
         st = Stack.load(run_dir)
         src = st.meta.get("base_source")
         if isinstance(src, str) and src.startswith(MERGED):
-            return st, load_torch(run_dir / src[len(MERGED):])
+            f = run_dir / src[len(MERGED):]
+            if not f.is_file():
+                raise ValueError(f"this run's base is the merged file {f} ({src}), which is missing: restore it, or "
+                                 f"move {versions_dir(run_dir)}/ aside to start the run's versions again")
+            return st, load_torch(f)
         return st, load_default()
     cur = run_dir / "base" / "current.pt"
     if cur.exists():
@@ -598,4 +614,13 @@ def run_base(run_dir, load_default):
         st.save()
         return st, pol
     pol = load_default()
+    man = Path(str(base_file) + ".manifest.json") if base_file else None
+    if man is not None and man.is_file():
+        try:
+            meta = {"base_manifest": json.loads(man.read_text())}
+        except ValueError as e:
+            raise ValueError(f"{man} (the manifest of the task's policy file) is not JSON: {e}") from None
+        st = Stack(run_dir, base_id(pol), meta=meta)
+        st.save()
+        return st, pol
     return Stack.load(run_dir, pol), pol

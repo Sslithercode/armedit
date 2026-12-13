@@ -12,6 +12,7 @@ Steps and commands:
     6   request-check    7  plan-check    8  edit-check --group    edit-accept (appends a layer: armedit.versions)
 """
 
+import copy
 import json
 from pathlib import Path
 
@@ -3000,7 +3001,25 @@ def edit_accept(ctx, args):
     fields["group"], fields["name"] = args.group, args.name
     if args.force_reason and not verdict.get("passed"):
         fields["forced"] = args.force_reason
-    layer = stack.append(versions.make_layer(lay["parent"], lay["ops"], **fields))
+    t = copy.copy(ctx["task"])
+    t.base = None                                  # the stack's base: the task's default policy (or a merged file)
+    try:
+        _, base = versions.run_base(ctx["run"], t.load_policy)
+    except (ValueError, FileNotFoundError) as e:
+        raise SystemExit(f"edit-accept: cannot read this run's stack: {e}") from None
+    lp = None
+    try:
+        lid = versions.edit_id(lay["parent"], lay["ops"])
+        lp = versions.layer_path(ctx["run"], lid)
+        had = lp.exists()
+        layer = stack.append(versions.make_layer(lay["parent"], lay["ops"], **fields))
+        # build the new version before saving the stack, as the version commands do: a layer that doesn't replay
+        # is refused and nothing is saved
+        versions.effective_policy(ctx["run"], base, stack)
+    except ValueError as e:
+        if lp is not None and not had and lp.exists():
+            lp.unlink()
+        raise SystemExit(f"edit-accept: {e}; nothing changed") from None
     stack.save()
     return {"accepted": layer["id"], "version": stack.active,
             "note": "cards measured on another version are now stale; `status` lists them. Re-run check-rule/coupling/"

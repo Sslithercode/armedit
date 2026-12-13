@@ -15,11 +15,12 @@
 ```
 runs/<task>/
   setup.json, thresholds.yaml, log.jsonl, results/, bank/, heldout/
-  base/            only after edit-accept: v1.pt, v2.pt, current.pt, versions.json
+  versions/        stack.yaml (base, layers, active version), layers/<id>.json, cache/ (disposable), index.json
+  base/            older runs only: current.pt, versions.json (imported once as the stack's base)
   groups/<g>/
     group.yaml  candidates.json  subsets.yaml  cards/<cand>.yaml  rulebook.yaml
     status.yaml  decisions.md  gaps.yaml  notes.md
-    edits/<name>/  request.yaml  plan.yaml  edit_card.yaml  policy_edited.pt  edit_log.json
+    edits/<name>/  request.yaml  plan.yaml  edit_card.yaml  layer.json  edit_log.json
 ```
 Candidate ids: `L2.n30` (one unit) or `L1.n3+n7+n9` (a coupled set); `D.<name>` direction cards, `U.<name>` new units, `I.<input>` 0/1 inputs (flip_input). Card files use the same id.
 
@@ -377,7 +378,15 @@ nothing in decisions.md); running `localize` later replaces them with real resul
 | edit_max_unintended, continuous_change_tol | 0.05, 0.1 | 8 |
 
 ## Stacked edits
-`edit-accept --group G --name N` saves the edited weights as `runs/<task>/base/vK.pt` and
-`current.pt`; every later command loads them. Cards keep the weights hash each section was measured
-on; `status` lists stale cards. Before a new edit relies on a stale card, re-run its mechanism check,
-coupling and sensitivity. To go back to the original, delete `runs/<task>/base/current.pt`.
+`edit-check --group G --name N --save` writes `edits/<name>/layer.json` (the edit as self-contained ops, with
+the check's verdict); `edit-accept --group G --name N` appends it to `versions/stack.yaml` as a layer over the
+base, which is never written to. Every later command runs the active version (the base plus the enabled
+layers). Cards keep the version each section was measured on; `status` lists stale cards. Before a new edit
+relies on a stale card, re-run its mechanism check, coupling and sensitivity.
+
+`history` lists the layers and versions. To go back, `disable --edit <id>` (one layer), `revert --edit <id>`
+(it and every later one) or `checkout --version <v>` (an earlier version; accept nothing new until you check
+out the head again). Later layers then become unverified: `verify --edit <id>` re-runs their edit-check on the
+new stack. A layer accepted with `--force-reason` over a failed check is unverified from the start.
+`merge --out <file>` writes the active version as one weights file plus `<file>.manifest.json`, and refuses
+unverified layers unless `--force-reason`.

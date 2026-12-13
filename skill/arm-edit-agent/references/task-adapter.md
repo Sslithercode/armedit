@@ -44,7 +44,7 @@ takes one by path. New tasks use `armedit new-task`.
 ```python
 from armedit.policy import load_hub, load_sb3, load_torch
 load_torch("W/models/so100_sort_bc.pt")   # a saved MLPPolicy (what `armedit train so100/sort` writes)
-load_torch("W/runs/so100/sort/groups/placement/edits/top_left/policy_edited.pt")   # an edited copy
+load_torch("W/sort_edited.pt")            # a merged edit (`armedit merge --out W/sort_edited.pt`)
 load_sb3("W/models/arm_policy.zip", "td3")        # a Stable-Baselines3 zip: dqn | ppo | a2c | sac | td3 | ddpg
 load_hub("<org>/<repo>", "<model>.zip", "sac")  # an SB3 model from the Hugging Face hub
 ```

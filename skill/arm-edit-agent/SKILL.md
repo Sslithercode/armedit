@@ -209,7 +209,7 @@ Accepted edits are **layers** over a base that is never written to. After the us
 `disable --edit <id>` turns one off (`revert --edit <id>`: it and every later one). Layers after a
 disabled or re-enabled one become **unverified**: they were checked on other weights. Run `verify --edit <id>`
 on each before `merge --out <file>`, which writes the active version as one weights file plus its manifest;
-that merged file is for deployment (the real arm, other tools), not for further edits here.
+that merged file is for deployment (the real arm, other tools), or as the policy of a new run.
 
 ## Where you're asked, and when nobody answers
 

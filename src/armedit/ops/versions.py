@@ -302,7 +302,10 @@ def cmd_verify(ctx, args):
     if passed:
         x["verified_on"] = stack.active
         x.pop("unverified", None)
-        stack.save()
+    else:                                       # it fails on this stack: not verified on any version until it passes
+        x["verified_on"] = None
+        x["unverified"] = True
+    stack.save()
     B.decision(gdir, f"verify {lid} ({_who(lay)}) on {on} (active {stack.active}): "
                      f"{'passed' if passed else 'failed ' + str(res['failed'])}")
     out = {"edit": lid, "passed": passed, "checked_on": on, "ops_match": ops_match,
@@ -314,8 +317,22 @@ def cmd_verify(ctx, args):
 
 
 def cmd_merge(ctx, args):
-    """The active version's effective policy as a plain weights file (a merged edit) and <file>.manifest.json."""
+    """The active version's effective policy as a plain weights file (a merged edit) and <file>.manifest.json. The
+    manifest lists each layer (with `forced` for one accepted over a failed edit-check) and carries on the history
+    that came with the base (`base_manifest`). Refused: unverified enabled layers (without --force-reason), and an
+    output inside the run's versions/ folder or onto the base's own file."""
     stack, base = _stack(ctx)
+    out = Path(args.out).resolve()
+    vdir = versions.versions_dir(ctx["run"]).resolve()
+    if out == vdir or vdir in out.parents:
+        raise SystemExit(f"merge --out {out}: inside the run's {vdir} (armedit's own files); write it elsewhere")
+    t = copy.copy(ctx["task"])
+    t.base = None
+    src = stack.meta.get("base_source")
+    base_files = [ctx["run"] / src[len(versions.MERGED):]] if isinstance(src, str) and src.startswith(versions.MERGED) \
+        else [t.policy_file()]
+    if any(f is not None and Path(f).resolve() == out for f in base_files):
+        raise SystemExit(f"merge --out {out}: that is the base policy's own file; write the merged edit elsewhere")
     ids = stack.enabled_ids()
     unver = [x["id"] for x in stack.layers if x["id"] in ids and x.get("unverified")]
     if unver and not args.force_reason:
@@ -325,19 +342,22 @@ def cmd_merge(ctx, args):
         pol, version, _ = versions.effective_policy(ctx["run"], base, stack)
     except ValueError as e:
         raise SystemExit(str(e)) from None
-    out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     save_torch(pol, out)
     rows = []
     for lid in ids:
         lay = _read(ctx, lid)
-        rows.append({"id": lid, "group": lay.get("group"), "name": lay.get("name"), "request": lay.get("request")})
+        rows.append({"id": lid, "group": lay.get("group"), "name": lay.get("name"), "request": lay.get("request"),
+                     **({"forced": lay["forced"]} if lay.get("forced") else {})})
+    forced_layers = [{"id": r["id"], "forced": r["forced"]} for r in rows if r.get("forced")]
     src = stack.meta.get("base_source") or f"default policy of task {getattr(ctx['task'], 'ref', ctx['task'])}"
     man = {"base": stack.base, "base_source": src, "layers": rows, "version": version,
            "weights_hash": policy_hash(pol),
+           **({"base_manifest": stack.meta["base_manifest"]} if stack.meta.get("base_manifest") else {}),
            **({"forced": args.force_reason, "unverified": unver} if unver else {})}
     mp = out.with_name(out.name + ".manifest.json")
     mp.write_text(json.dumps(versions.plain(man), indent=1))
     return emit(ctx, "merge", {"out": str(out), "manifest": str(mp), "version": version,
                                "weights_hash": man["weights_hash"], "layers": ids,
+                               **({"forced_layers": forced_layers} if forced_layers else {}),
                                **({"forced": args.force_reason, "unverified": unver} if unver else {})})

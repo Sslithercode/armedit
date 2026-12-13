@@ -123,6 +123,8 @@ def test_run_op_returns_and_logs(tmp_path):
     assert rec["command"] == "rulebook" and "armedit_version" in rec
     saved = json.loads((rd / "results" / "rulebook.json").read_text())
     assert saved.pop("armedit_version")
+    # the version the command ran on: in the results file and the log line, not in the returned result
+    assert saved.pop("version") == rec["version"] and rec["version"].startswith("v-") and "version" not in out
     assert saved == out
 
 

@@ -21,7 +21,7 @@ SORT_RUN = HERE / "fixtures" / "so100_sort_run"
 TASK = "so100/sort"
 GROUP = "release_height"
 
-# edit A: small bias/scale ops only (it doesn't reach the goal: accepted with --force-reason)
+# edit A: small bias/scale ops only (it doesn't reach the goal: accepted with --force-reason, so it stays unverified)
 NUDGE = [{"op": "bias", "layer": "L2", "unit": 3, "delta": 0.01}, {"op": "scale_unit", "layer": "L2", "unit": 9,
                                                                     "scale": 0.97}]
 # edit B: the example's shift (lower_release) plus a small bias op
@@ -86,6 +86,9 @@ def test_two_stacked_edits_disable_verify_checkout_merge(ws, tmp_path):
     assert [x["id"] for x in st.layers] == [a, b] and st.active == v2
     h = op("history")
     assert [x["name"] for x in h["layers"]] == ["nudge", "lower_nudged"] and h["layers"][0]["forced"]
+    # A was accepted over a failed check: never verified; B was checked on A
+    assert h["layers"][0]["unverified"] is True and h["layers"][0]["verified_on"] is None
+    assert h["layers"][1]["unverified"] is False and h["layers"][1]["verified_on"] == v1
 
     # disable the first: the second is now unverified, and merge refuses
     out = op("disable", edit=a)
@@ -102,12 +105,15 @@ def test_two_stacked_edits_disable_verify_checkout_merge(ws, tmp_path):
     eff, version, _ = V.effective_policy(run, pol0, V.Stack.load(run))
     assert m["version"] == version and edit.identical(load_torch(m["out"]), eff)
 
-    # re-enable the first (the second is unverified again) and check out the first version: its merge only
-    # holds the first layer, so the unverified second one doesn't block it
+    # re-enable the first (the second is unverified again) and check out the first version: it holds only the
+    # forced first layer, which is still unverified, so merge needs --force-reason
     op("enable", edit=a)
     assert V.Stack.load(run).layers[1].get("unverified") is True
     assert op("checkout", version=v1)["version"] == v1
-    m = op("merge", out=str(tmp_path / "first.pt"))
+    with pytest.raises(OpRefused, match="unverified"):
+        op("merge", out=str(tmp_path / "first.pt"))
+    m = op("merge", out=str(tmp_path / "first.pt"), force_reason="e2e: deploy the nudge alone")
+    assert m["forced_layers"] == [{"id": a, "forced": "e2e: a small stacked edit"}] and m["unverified"] == [a]
     st = V.Stack.load(run)
     eff, version, _ = V.effective_policy(run, pol0, st)
     merged = load_torch(m["out"])
@@ -115,4 +121,5 @@ def test_two_stacked_edits_disable_verify_checkout_merge(ws, tmp_path):
     assert edit.identical(merged, edit.apply(pol0, V.read_layer(run, a)["ops"])[0])
     man = json.loads(Path(m["manifest"]).read_text())
     assert man["version"] == v1 and [x["id"] for x in man["layers"]] == [a] and man["base"] == base
+    assert man["layers"][0]["forced"] == "e2e: a small stacked edit" and man["forced"] == "e2e: deploy the nudge alone"
     assert op("history")["checked_out"] is True

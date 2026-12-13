@@ -45,3 +45,21 @@ def test_skill_mentions_versions():
         assert s in tools, s
     for s in ("## Versions", "edit-accept", "history", "armedit merge", "--out", "manifest.json"):
         assert s in readme, s
+
+
+def test_no_current_pt_advice():
+    """The skill must not tell the agent to delete base/current.pt (accepted edits are layers now)."""
+    import re
+    texts = {p.name: p.read_text(encoding="utf-8") for p in SKILL.rglob("*.md")}
+    texts["README.md"] = (SKILL.parents[1] / "README.md").read_text(encoding="utf-8")
+    for name, text in texts.items():
+        for para in re.split(r"\n\s*\n", text):
+            flat = " ".join(para.split())
+            assert not re.search(r"(delet|remov|rm )[^.]*current\.pt", flat), (name, flat)
+    groups = texts["behavior-groups.md"]
+    for s in ("versions/", "stack.yaml", "layer.json", "history", "disable --edit", "revert --edit", "checkout",
+              "verify --edit", "merge --out"):
+        assert s in groups, s
+    assert "older runs" in groups
+    main = texts["SKILL.md"]
+    assert "not for further edits" not in main and "new run" in main

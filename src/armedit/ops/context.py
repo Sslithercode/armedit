@@ -29,17 +29,21 @@ def parse_unit(u):
 
 
 def emit(ctx, command, result, target=""):
-    """Save the full result, log the call, and return the result (the CLI prints it)."""
+    """Save the full result, log the call, and return the result (the CLI prints it). The saved results file and the
+    log line also record the version the command ran on (ctx["version"]); the returned result is left as it is (the
+    golden comparisons read it)."""
     rd = ctx["run"]
     (rd / "results").mkdir(exist_ok=True)
     name = f"{command}{'-' + target if target else ''}".replace("/", "_").replace(" ", "")
-    saved = {**result, "armedit_version": __version__} if isinstance(result, dict) else result
+    # a result with its own `version` (merge, checkout, enable, ...) keeps it
+    saved = {"version": ctx.get("version"), **result, "armedit_version": __version__} if isinstance(result, dict) \
+        else result
     (rd / "results" / f"{name}.json").write_text(json.dumps(saved, indent=1, default=float))
     with open(rd / "log.jsonl", "a") as f:
         f.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "command": command, "args": ctx["argv"],
                             "seconds": round(time.time() - ctx["t0"], 1),
                             "passed": result.get("passed") if isinstance(result, dict) else None,
-                            "armedit_version": __version__}, default=float) + "\n")
+                            "armedit_version": __version__, "version": ctx.get("version")}, default=float) + "\n")
     return result
 
 
@@ -73,7 +77,7 @@ def context(task, workspace, run=None, argv=None):
         rd = run_dir(t)
     t.base, version = None, None
     try:
-        stack, base = versions.run_base(rd, t.load_policy)
+        stack, base = versions.run_base(rd, t.load_policy, t.policy_file())
     except ValueError as e:              # a hand-edited stack.yaml (an active version that names no prefix, ...)
         raise SystemExit(f"this run's stack ({versions.versions_dir(rd) / 'stack.yaml'}) can't be read: {e}") from None
     except FileNotFoundError:

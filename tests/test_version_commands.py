@@ -400,3 +400,144 @@ def test_edit_undo_group_layer(sort_run):
     (d / "layer.json").write_text(json.dumps({"parent": "v-000000000000", "ops": ops}))
     with pytest.raises(OpRefused, match="not a version of the current stack"):
         op("edit-undo", name="cand", group="g")
+
+
+# ---------------------------------------------------------------- final-review fixes
+
+def _candidate(run, name, parent, ops, passed=True, request=None):
+    d = run / "groups" / "g" / "edits" / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "layer.json").write_text(json.dumps({"parent": parent, "ops": ops, "request": request,
+                                              "verdict": {"passed": passed, "failed": [] if passed else ["goal:m"]}}))
+    return d
+
+
+def test_forced_layer_is_unverified(sort_run):
+    from armedit.ops import OpRefused
+    task, pol, run, root = sort_run
+    st, vs, ls = _stack(run, pol, OPS1)
+    _candidate(run, "f", vs[1], OPS2, passed=False)
+    lid = op("edit-accept", group="g", name="f", force_reason="the user wants it anyway")["accepted"]
+    x = _load(run).layers[1]
+    assert x["id"] == lid and x.get("verified_on") is None and x.get("unverified") is True
+    assert op("history")["layers"][1]["unverified"] is True
+    with pytest.raises(OpRefused, match="unverified"):
+        op("merge", out=str(root / "m.pt"))
+    out = op("merge", out=str(root / "m.pt"), force_reason="demo")
+    man = json.loads((root / "m.pt.manifest.json").read_text())
+    rows = {r["id"]: r for r in man["layers"]}
+    assert rows[lid]["forced"] == "the user wants it anyway" and "forced" not in rows[ls[0]["id"]]
+    assert out["forced_layers"] == [{"id": lid, "forced": "the user wants it anyway"}]
+    # a later toggle below it doesn't clear it (it was never verified)
+    op("disable", edit=ls[0]["id"])
+    op("enable", edit=ls[0]["id"])
+    assert _load(run).layers[1].get("unverified") is True
+
+
+def test_failed_verify_marks_unverified(sort_run, monkeypatch):
+    from armedit import workflow as W
+    task, pol, run, root = sort_run
+    req = {"change": [{"member": "m", "direction": "decrease"}]}
+    st, vs, ls = _stack(run, pol, OPS1)
+    d = run / "groups" / "g" / "edits" / "l0"
+    d.mkdir(parents=True)
+    (d / "request.yaml").write_text(yaml.safe_dump(req))
+    (d / "plan.yaml").write_text(yaml.safe_dump({"ops": OPS1}))
+    monkeypatch.setattr(W, "edit_check", lambda ctx, args: {"passed": False, "failed": ["goal:m"], "weak_checks": [],
+                                                           "effects_val": {}, "checks": {}})
+    out = op("verify", edit=ls[0]["id"])
+    x = _load(run).layers[0]
+    assert out["passed"] is False and out["unverified"] is True
+    assert x.get("unverified") is True and x.get("verified_on") is None
+
+
+def test_accept_refuses_layer_that_does_not_replay(sort_run):
+    from armedit.ops import OpRefused
+    task, pol, run, root = sort_run
+    st, vs, ls = _stack(run, pol, OPS1)
+    _candidate(run, "bad", vs[1], [{"op": "bias", "layer": "L2", "unit": 99999, "delta": 0.1}])
+    before = sorted(p.name for p in (run / "versions" / "layers").iterdir())
+    with pytest.raises(OpRefused, match="nothing changed"):
+        op("edit-accept", group="g", name="bad")
+    s = _load(run)
+    assert len(s.layers) == 1 and s.active == vs[1]
+    assert sorted(p.name for p in (run / "versions" / "layers").iterdir()) == before
+
+
+def test_merge_refuses_versions_dir_and_base_file(sort_run, monkeypatch):
+    from armedit.ops import OpRefused
+    from armedit.policy import save_torch
+    from armedit.task import Task
+    task, pol, run, root = sort_run
+    base_file = root / "models" / "base.pt"
+    base_file.parent.mkdir()
+    save_torch(pol, base_file)
+    monkeypatch.setattr(Task, "policy_file", lambda self: base_file)
+    _stack(run, pol, OPS1)
+    with pytest.raises(OpRefused, match="versions"):
+        op("merge", out=str(run / "versions" / "m.pt"))
+    with pytest.raises(OpRefused, match="base"):
+        op("merge", out=str(base_file))
+    assert edit.identical(load_torch(base_file), pol)
+
+
+def test_manifests_travel(sort_run, monkeypatch):
+    """A base policy file with a manifest next to it: the new stack records it, and merge carries it on."""
+    from armedit.policy import save_torch
+    from armedit.task import Task
+    task, pol, run, root = sort_run
+    base_file = root / "models" / "merged_before.pt"
+    base_file.parent.mkdir()
+    save_torch(pol, base_file)
+    earlier = {"base": "base:aaaaaaaaaaaa", "layers": [{"id": "e-111111111111", "request": "lower"}],
+               "version": "v-222222222222"}
+    Path(str(base_file) + ".manifest.json").write_text(json.dumps(earlier))
+    monkeypatch.setattr(Task, "policy_file", lambda self: base_file)
+    op("history")                                                   # the first command creates the stack
+    assert _load(run).meta["base_manifest"] == earlier
+    op("merge", out=str(root / "out.pt"))
+    assert json.loads((root / "out.pt.manifest.json").read_text())["base_manifest"] == earlier
+
+
+def test_merge_carries_imported_history(sort_run):
+    from armedit.policy import save_torch
+    task, pol, run, root = sort_run
+    (run / "base").mkdir()
+    save_torch(pol, run / "base" / "current.pt")
+    (run / "base" / "versions.json").write_text(json.dumps([{"version": 1, "edit": "old"}]))
+    op("merge", out=str(root / "out.pt"))
+    man = json.loads((root / "out.pt.manifest.json").read_text())
+    assert man["base_manifest"] == {"history": [{"version": 1, "edit": "old"}]}
+
+
+def test_missing_merged_base_is_a_refusal(sort_run):
+    from armedit.ops import OpRefused
+    from armedit.policy import save_torch
+    task, pol, run, root = sort_run
+    (run / "base").mkdir()
+    save_torch(pol, run / "base" / "current.pt")
+    op("history")                                                   # imported once as a merged base
+    (run / "base" / "current.pt").unlink()
+    with pytest.raises(OpRefused, match="current.pt"):
+        op("history")
+
+
+def test_cache_sidecar_not_a_dict(sort_run):
+    from armedit import versions as V
+    task, pol, run, root = sort_run
+    st, vs, ls = _stack(run, pol, OPS1)
+    _, ver, path = V.effective_policy(run, pol, _load(run))
+    path.with_suffix(".json").write_text("[1, 2]")
+    eff, _, _ = V.effective_policy(run, pol, _load(run))
+    assert edit.identical(eff, edit.apply(pol, OPS1)[0])
+    assert isinstance(json.loads(path.with_suffix(".json").read_text()), dict)
+
+
+def test_results_and_log_record_the_version(sort_run):
+    task, pol, run, root = sort_run
+    st, vs, ls = _stack(run, pol, OPS1)
+    out = op("history")
+    assert "version" not in out                                     # the returned (golden-compared) result is unchanged
+    assert json.loads((run / "results" / "history.json").read_text())["version"] == vs[1]
+    last = json.loads((run / "log.jsonl").read_text().strip().splitlines()[-1])
+    assert last["command"] == "history" and last["version"] == vs[1]

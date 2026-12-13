@@ -202,8 +202,9 @@ every command runs the active version. Layer and version ids take a unique prefi
 | `merge --out F [--force-reason R]` | write the active version as one weights file F and `F.manifest.json` (base, layers and requests, version, weights hash) |
 
 Disabling or re-enabling a layer marks every later enabled layer **unverified** (its change was checked on
-other weights). `merge` refuses unverified layers until `verify` passes, or with `--force-reason` (recorded in the
-manifest). A merged file is for deployment; it can't be split back into layers, but it can be a new run's policy.
+other weights); so is a layer accepted with `--force-reason` over a failed edit-check, and one whose `verify`
+failed. `merge` refuses unverified layers until `verify` passes, or with `--force-reason` (recorded in the
+manifest, which also marks forced layers and carries on the base's own manifest). A merged file is for deployment; it can't be split back into layers, but it can be a new run's policy.
 
 Metrics: discrete `share_<action>` (share of steps choosing it), continuous `mean_<dim>` /
 `absmean_<dim>`, or any name in the task's `metrics`.
