@@ -171,7 +171,7 @@ def cmd_show(ctx, args):
     try:
         before, on, _ = versions.policy_of(ctx["run"], base, stack, below)
         touched = tensor_diff(before, edit.apply(before, lay["ops"])[0])
-    except Exception as e:                      # e.g. a unit it needs is added by a disabled layer
+    except (ValueError, KeyError) as e:         # e.g. a unit it needs is added by a disabled layer
         why = f"can't replay it on the enabled layers below it: {e}"
         on = None
     sources = []
@@ -325,7 +325,7 @@ def cmd_merge(ctx, args):
         pol, version, _ = versions.effective_policy(ctx["run"], base, stack)
     except ValueError as e:
         raise SystemExit(str(e)) from None
-    out = Path(args.out)
+    out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     save_torch(pol, out)
     rows = []

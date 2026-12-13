@@ -29,3 +29,19 @@ def test_skill_mentions_fix_round2():
     assert "cards added later" in main and "cards added\nafter it ran" in tools
     assert "only when it drops" in tools and "within the detector's own `gate`" in tools
     assert "reach is per member" in main and "reach is per member" in tools
+
+
+def test_skill_mentions_versions():
+    main = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    tools = (SKILL / "references" / "tools.md").read_text(encoding="utf-8")
+    readme = (SKILL.parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "makes it the\nbase" not in main and "makes it the base" not in main
+    for s in ("layer", "edit-accept", "history", "disable --edit", "verify --edit", "merge --out", "unverified",
+              "deployment"):
+        assert s in main, s
+    for s in ("history", "show --edit", "diff --from", "enable --edit", "disable --edit", "revert --edit",
+              "checkout --version", "verify --edit", "merge --out", "--force-reason", "manifest.json",
+              "edit-undo --name N [--group G]"):
+        assert s in tools, s
+    for s in ("## Versions", "edit-accept", "history", "armedit merge", "--out", "manifest.json"):
+        assert s in readme, s

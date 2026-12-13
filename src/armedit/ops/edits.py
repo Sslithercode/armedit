@@ -152,7 +152,12 @@ def _layer_parent_policy(ctx, lay, name):
     t.base = None
     stack, base = versions.run_base(ctx["run"], t.load_policy)
     lid = versions.edit_id(parent, lay.get("ops") or [])
-    if any(x["id"] == lid for x in stack.layers):
+    x = next((x for x in stack.layers if x["id"] == lid), None)
+    if x is not None and not x["enabled"]:
+        raise SystemExit(f"edit-undo: {name} is accepted (layer {lid}), and that layer is already disabled: it is not "
+                         f"in the active version. `enable --edit {lid}` turns it back on; `revert --edit {lid}` also "
+                         f"turns off every layer after it")
+    if x is not None:
         raise SystemExit(f"edit-undo: {name} is accepted (layer {lid}); an accepted layer is undone with "
                          f"`disable --edit {lid}` or `revert --edit {lid}` (it and every later layer)")
     if parent == ctx.get("version"):

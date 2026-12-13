@@ -201,8 +201,15 @@ coupling or dose curve of their own).
 Plan from the cards: prefer **clean** candidates with a wide safe range and high efficiency. A
 **compensated** candidate needs its compensating partner edited too, or a different candidate. An
 **entangled** candidate needs the neighbor it touches in the request's `keep` list. Coupled sets are
-edited together (`ops` for every member). After the user accepts an edit, `edit-accept` makes it the
-base for later edits; `status` then lists stale cards to re-measure before relying on them.
+edited together (`ops` for every member).
+
+Accepted edits are **layers** over a base that is never written to. After the user accepts an edit,
+`edit-accept` adds it as a layer on top of the stack; later commands run the new active version, and
+`status` lists stale cards to re-measure before relying on them. `history` shows the layers and versions;
+`disable --edit <id>` turns one off (`revert --edit <id>`: it and every later one). Layers after a
+disabled or re-enabled one become **unverified**: they were checked on other weights. Run `verify --edit <id>`
+on each before `merge --out <file>`, which writes the active version as one weights file plus its manifest;
+that merged file is for deployment (the real arm, other tools), not for further edits here.
 
 ## Where you're asked, and when nobody answers
 

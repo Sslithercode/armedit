@@ -49,6 +49,20 @@ It prints which checkpoints passed and the next command to run (JSON). Other com
 cards (`status --group ...`), not whole-network rules, so `armedit rulebook --task so100/sort --show` is empty
 until you verify rules of your own.
 
+## Versions
+
+An accepted edit (`edit-accept`) is stored as a layer over the run's original policy, which is never changed.
+`armedit history` lists the layers and versions; `disable`, `enable`, `revert` and `checkout` change which ones
+run, and `verify` re-checks a layer on the layers now below it. For deployment, write the active version as one
+weights file:
+
+```
+armedit merge --task so100/sort --workspace my-workspace --out sort_edited.pt
+```
+
+It also writes `sort_edited.pt.manifest.json`: the base, each layer's id and request, the version and the
+weights hash.
+
 ## Your own task and policy
 
 ```

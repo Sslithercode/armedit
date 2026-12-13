@@ -180,7 +180,30 @@ output only, not when it fires. `scale_unit` scales all its outgoing weights. Sc
   `edits/<name>/policy_edited.pt` and `edit_log.json`.
   Unit ops only (scale_out, scale_unit, bias): add_unit, shift and flip_input ops are refused with a pointer to
   `edit-check --group G --name N` (its random edits move each op to another unit, and those ops have none).
-- `edit-undo --name N`: restores the original weights from the log and checks they match exactly.
+- `edit-undo --name N [--group G]`: restores the original weights from the log and checks they match exactly.
+  With `--group`, the group edit `groups/G/edits/N/` (its saved layer, undone against the version it was
+  checked on). An accepted layer is refused: turn it off with `disable` / `revert` below.
+
+## Versions (accepted edits as layers)
+`edit-check --group G --name N --save` saves the edit as a layer candidate (`layer.json`: self-contained ops,
+direction vectors inlined, plus the check's verdict); `edit-accept` appends it to the run's stack
+(`versions/stack.yaml`) over the base, which is never written to. A version is the base plus the enabled layers;
+every command runs the active version. Layer and version ids take a unique prefix.
+
+| Command | Does |
+| --- | --- |
+| `history` | base, active version, head, each layer (group/name, request, verdict, enabled, verified_on, unverified), the versions |
+| `show --edit E` | one layer: request, verdict, ops, `needs`/`adds` (units), weights it touches (shape before/after, max abs change), direction-file provenance (`matches: false` once the file changed; the layer still replays as accepted) |
+| `diff --from V [--to V]` | layers added/removed, weight tensors that differ; `--to` defaults to the active version |
+| `enable --edit E` / `disable --edit E` | turn a layer on/off; disable is refused while enabled later layers need a unit it adds |
+| `revert --edit E` | disable it and every later layer |
+| `checkout --version V` | make a prefix of the stack active; edit-accept, enable, disable and revert wait for `checkout --version <head>` |
+| `verify --edit E [--random N]` | re-run the layer's edit-check on the enabled layers below it; on pass it is verified on the active version |
+| `merge --out F [--force-reason R]` | write the active version as one weights file F and `F.manifest.json` (base, layers and requests, version, weights hash) |
+
+Disabling or re-enabling a layer marks every later enabled layer **unverified** (its change was checked on
+other weights). `merge` refuses unverified layers until `verify` passes, or with `--force-reason` (recorded in the
+manifest). A merged file is for deployment; it can't be split back into layers, but it can be a new run's policy.
 
 Metrics: discrete `share_<action>` (share of steps choosing it), continuous `mean_<dim>` /
 `absmean_<dim>`, or any name in the task's `metrics`.

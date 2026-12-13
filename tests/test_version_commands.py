@@ -146,6 +146,33 @@ def test_diff(sort_run):
         op("diff", **{"from": "v-000000000000"})
 
 
+def test_diff_add_unit(sort_run):
+    """A layer that adds a unit changes tensor shapes: diff reports both shapes and the change over the shared part."""
+    task, pol, run, root = sort_run
+    a, b, c = _chain(task, pol, root, run)
+    st, vs, ls = _stack(run, pol, a)
+    out = op("diff", **{"from": vs[0], "to": vs[1]})
+    grown = [x for x in out["tensors"] if x["shape_before"] != x["shape_after"]]
+    assert grown and all(x["max_abs_change"] is not None for x in grown)
+
+
+def test_show_replay_errors_only(sort_run, monkeypatch):
+    """show reports a layer it can't replay (ValueError/KeyError) but doesn't hide other errors."""
+    from armedit import versions as V
+    task, pol, run, root = sort_run
+    st, vs, ls = _stack(run, pol, OPS1)
+
+    def bad(exc):
+        def f(*a, **k):
+            raise exc
+        return f
+    monkeypatch.setattr(V, "policy_of", bad(KeyError("U.x")))
+    assert "U.x" in op("show", edit=ls[0]["id"])["touched_error"]
+    monkeypatch.setattr(V, "policy_of", bad(RuntimeError("boom")))
+    with pytest.raises(RuntimeError, match="boom"):
+        op("show", edit=ls[0]["id"])
+
+
 def test_enable_disable(sort_run):
     from armedit import versions as V
     task, pol, run, root = sort_run
@@ -239,7 +266,7 @@ def test_merge_refuses_unverified(sort_run):
     out = op("merge", out=str(out_file), force_reason="demo only")
     man = json.loads(Path(str(out_file) + ".manifest.json").read_text())
     assert man["forced"] == "demo only" and man["unverified"] == [ls[1]["id"]]
-    assert out["manifest"] == str(out_file) + ".manifest.json"
+    assert out["manifest"] == str(out_file.resolve()) + ".manifest.json" and out["out"] == str(out_file.resolve())
 
 
 def test_merged_file_equals_effective_policy(sort_run):
@@ -255,6 +282,7 @@ def test_merged_file_equals_effective_policy(sort_run):
     assert man == {"base": st.base, "base_source": man["base_source"], "version": ver, "weights_hash": policy_hash(eff),
                    "layers": [{"id": l["id"], "group": "g", "name": l["name"], "request": l["request"]} for l in ls]}
     assert man["base_source"] and out["version"] == ver
+    assert out["out"] == str(f.resolve()) and out["manifest"] == str(f.resolve()) + ".manifest.json"   # absolute
 
 
 # ---------------------------------------------------------------- verify (real rollouts, screen seeds)
@@ -360,6 +388,14 @@ def test_edit_undo_group_layer(sort_run):
     with pytest.raises(OpRefused) as e:
         op("edit-undo", name="l1", group="g")
     assert f"disable --edit {ls[1]['id']}" in str(e.value.code) and "revert" in str(e.value.code)
+    # an accepted layer that is already disabled: says so, and points to enable / revert
+    op("disable", edit=ls[1]["id"])
+    with pytest.raises(OpRefused) as e:
+        op("edit-undo", name="l1", group="g")
+    msg = str(e.value.code)
+    assert "already disabled" in msg and f"enable --edit {ls[1]['id']}" in msg and "revert" in msg
+    assert "`disable --edit" not in msg
+    op("enable", edit=ls[1]["id"])
     # a parent that is not a version of the stack
     (d / "layer.json").write_text(json.dumps({"parent": "v-000000000000", "ops": ops}))
     with pytest.raises(OpRefused, match="not a version of the current stack"):
