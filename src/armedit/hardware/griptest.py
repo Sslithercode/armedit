@@ -1,14 +1,15 @@
 """How hard can the gripper squeeze a block before its overload protection trips and lets go? (That is what sets
-GRIP_SQUEEZE in armedit.hardware.env.)"""
+SQUEEZE_PERCENT in armedit.hardware.env.)"""
 from __future__ import annotations
 
 import sys
 import time
 
 
-def grip_test(arm, levels=(2, 4, 7, 12), seconds=6.0, wait=10.0, sleep=time.sleep):
+def grip_test(arm, closed=0.0, levels=(2, 4, 7, 12), seconds=6.0, wait=10.0, sleep=time.sleep):
     """The body joints hold. The gripper opens, closes slowly until it stops on the block, then squeezes each level
-    (percent past contact) for a few seconds. Returns the readings; a load that collapses means it tripped."""
+    (percent past contact) for a few seconds. Returns the readings; a load that collapses means it tripped. `closed`:
+    what the gripper reads fully shut on nothing. This is the one command that goes past the run's squeeze limit."""
     def say(text):
         print(text, file=sys.stderr, flush=True)
 
@@ -30,7 +31,7 @@ def grip_test(arm, levels=(2, 4, 7, 12), seconds=6.0, wait=10.0, sleep=time.slee
         g -= 0.5
         send(g)
         touched = arm.gripper_load()[0] - g > 3         # the jaw lags its command: it is on the block
-    if not touched:
+    if not touched or arm.gripper_load()[0] < closed + 3:
         send(75)
         return {"contact": None, "levels": [], "note": "the jaw closed without meeting a block"}
     sleep(0.5)

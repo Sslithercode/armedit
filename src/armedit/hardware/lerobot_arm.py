@@ -16,6 +16,8 @@ from armedit.robots.base import RobotProfile
 # (6 deg stalled the shoulder with the arm reaching out); a network's step is about 2.3 deg.
 MAX_STEP_DEG = 15.0
 MAX_STEP_GRIPPER = 15.0      # percent
+SAG_TICKS = 115              # 10 deg: a powered servo this close to its goal is holding it (gravity does the rest)
+RETRIES = 5                  # Feetech buses now and then return a corrupted packet
 NEEDS = 'the real arm needs LeRobot (Python 3.12): uv add "armedit[hardware]"'
 
 
@@ -33,11 +35,14 @@ def calibration_path(robot_id) -> Path:
 
 
 @contextmanager
-def _explain(port):
+def explain(port):
+    """LeRobot's errors, with what to check. (Motors that do not answer are a RuntimeError there.)"""
     try:
         yield
-    except (ConnectionError, OSError) as e:
-        raise HardwareError(f"could not talk to the arm on {port}: {e}\nCheck its power and USB cable, that {port} is "
+    except HardwareError:
+        raise
+    except (ConnectionError, OSError, RuntimeError) as e:
+        raise HardwareError(f"could not talk to the arm on {port}: {e}\nCheck its power supply and USB cable, that {port} is "
                             f"the right port (lerobot-find-port), and that no other program has it open") from e
 
 
@@ -54,18 +59,30 @@ class RealArm(Arm):
         self.motors = list(self.robot.bus.motors)
 
     def connect(self):
-        """Without a jump: before LeRobot turns the torque on (at the end of configure()), each motor's goal is set to
-        where it already is, so the arm holds its pose instead of driving to a stale goal."""
+        """Without a jump: LeRobot's configure() cuts the torque for a moment and turns it on again, and the servos then
+        drive to their goal. So before it, every goal that is not being held right now is set to where the motor is; a
+        powered arm keeps its goals, or it would sag a little more at every connect. If anything fails the torque is
+        put back."""
         bus = self.robot.bus
-        with _explain(self.port):
+        with explain(self.port):
             bus.connect()
             if not self.robot.is_calibrated:
                 bus.disconnect(disable_torque=False)
                 raise HardwareError("the calibration in the motors does not match LeRobot's calibration file: run "
                                     "lerobot-calibrate for this arm, then calibrate armedit again")
-            bus.disable_torque()
-            bus.sync_write("Goal_Position", bus.sync_read("Present_Position", normalize=False), normalize=False)
-            self.robot.configure()
+            on = bus.sync_read("Torque_Enable", normalize=False, num_retry=RETRIES)
+            goal = bus.sync_read("Goal_Position", normalize=False, num_retry=RETRIES)
+            here = bus.sync_read("Present_Position", normalize=False, num_retry=RETRIES)
+            keep = {m: goal[m] if on[m] and abs(goal[m] - here[m]) < SAG_TICKS else here[m] for m in here}
+            bus.sync_write("Goal_Position", keep, normalize=False, num_retry=RETRIES)
+            try:
+                self.robot.configure()
+            except BaseException as e:
+                try:
+                    bus.enable_torque(num_retry=RETRIES)
+                except Exception:
+                    raise HardwareError(f"connecting failed half-way ({e}): THE ARM MAY BE LIMP, support it") from e
+                raise
 
     def read_raw(self, n=1):
         reads = [self.robot.get_observation() for _ in range(n)]
@@ -73,6 +90,9 @@ class RealArm(Arm):
 
     def send_raw(self, values):
         self.robot.send_action({f"{m}.pos": float(v) for m, v in values.items()})
+
+    def goal_q(self):
+        return self.jmap.to_sim(self.robot.bus.sync_read("Goal_Position", num_retry=RETRIES))
 
     def gripper_load(self):
         """(position %, current, load) of the gripper."""
@@ -103,7 +123,7 @@ def _bus(profile: RobotProfile, port, robot_id=None):
     modes = [MotorNormMode.DEGREES] * (len(names) - 1) + [MotorNormMode.RANGE_0_100]
     bus = SerialMotorsBus(port, {m: Motor(i + 1, profile.hardware.motor_model, modes[i]) for i, m in enumerate(names)},
                           calibration=cal)
-    with _explain(port):
+    with explain(port):
         bus.connect(handshake=False)
         try:
             yield bus

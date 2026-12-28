@@ -26,6 +26,10 @@ class Arm:
     def torque_off(self):
         raise NotImplementedError
 
+    def goal_q(self):
+        """The target the servos are holding right now, if known: it differs from read_q by the arm's sag."""
+        return None
+
     def read_q(self):
         return self.jmap.to_sim(self.read_raw())
 

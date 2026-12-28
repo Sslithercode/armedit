@@ -39,7 +39,7 @@ loses the input rebuilder and the grip limit that made the real runs work.
   straight ahead), `roll_top`, `roll_left` / `roll_right`, `jaw_closed`, `jaw_open`, `jaw_block`, `table` (tip on the
   table). One reading may have several kinds. Acceptance: the 2026-12-07 readings give the joint map the arm used.
 - **Safety gate** for every joint target, including the move home and replay: finite, inside the joint limits, grip not
-  commanded below 1 cm (or below where it already is), jaw at most 0.10 rad past where it is. LeRobot's per-command
+  commanded below 1 cm (or below where it already is), jaw at most 2.9 % (0.10 rad on this arm) past where it is. LeRobot's per-command
   cap stays. A joint-space move whose path dips below the limit is refused before it starts. `--slow` below 1 refused.
 - **Stopping.** Ctrl+C or the stop flag: the arm holds, torque stays on; `relax` turns it off. An error does the same.
   A log is written for every run, whatever ended it.

@@ -93,6 +93,17 @@ def test_run_takes_a_saved_edit_or_a_file_and_logs(ws, capsys):
     assert meta["network"]["policy"] == "bin_swap/swap_bins" and meta["block_cm"] == [0.0, 20.0] and meta["fake"]
 
 
+def test_original_is_the_shipped_network_even_over_a_merged_base(ws, capsys):
+    """An old run whose edits were merged into base/current.pt: `original` must not run them."""
+    import shutil
+    rd = ws.run_dir("so100/sort")
+    (rd / "base").mkdir()
+    shutil.copy(rd / "groups" / "bin_swap" / "edits" / "swap_bins" / "policy_edited.pt", rd / "base" / "current.pt")
+    out = call(ws, capsys, "run", "--fake")
+    assert out["landed"] == "right" and "merged" in out["network"]["base_source"]
+    assert call(ws, capsys, "run", "--fake", "--policy", "original")["landed"] == "left"
+
+
 def test_run_modes(ws, capsys):
     assert "tracking_mean_deg" in call(ws, capsys, "run", "--fake", "--replay")
     assert call(ws, capsys, "run", "--fake", "--air")["outcome"] == "success"
@@ -219,6 +230,15 @@ def test_snap_draws_the_pose_to_make(ws, servos, capsys, monkeypatch):
     assert out["panels"] == ["camera 0", "model: l_pose"]
 
 
+def test_snap_without_a_pose_to_draw_still_takes_the_picture(ws, servos, capsys, monkeypatch):
+    from armedit.hardware import camera
+    monkeypatch.setattr(camera, "grab", lambda i: np.zeros((480, 640, 3), np.uint8))
+    servos["r"] = REAL["readings"][-1]["reading"]
+    for pose in ("table", "jaw_block"):
+        out = call(ws, capsys, "snap", "--port", "COM9", "--pose", pose)
+        assert out["panels"] == ["camera 0"] and Path(out["image"]).is_file()
+
+
 def test_help_lists_the_commands(capsys):
     with pytest.raises(SystemExit) as e:
         main(["hardware", "--help"])
@@ -271,5 +291,5 @@ def test_grip_test_finds_contact_and_opens_again():
     out = grip_test(arm, levels=(2, 4), seconds=1, sleep=lambda s: None)
     assert out["contact"] == 35.0 and [x["past_contact"] for x in out["levels"]] == [2, 4]
     assert arm.sent[-1] == 50.0
-    empty = Jaw(-10.0)
-    assert grip_test(empty, sleep=lambda s: None)["contact"] is None and empty.sent[-1] == 75
+    empty = Jaw(22.8)                       # this arm's gripper reads 22.8 % fully shut on nothing
+    assert grip_test(empty, closed=22.8, sleep=lambda s: None)["contact"] is None and empty.sent[-1] == 75

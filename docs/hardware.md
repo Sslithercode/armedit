@@ -75,6 +75,8 @@ The outcome is estimated from the arm's own readings: look at where the block is
 (`placement/top_left` on orange) never finish their grasp on it although they do in simulation and on the arm. Judge
 an edit with `edit-check`.
 
+**Support the arm when a command starts** if it is holding itself up: connecting cuts the torque for a moment.
+
 **Stopping.** Ctrl+C: the arm holds where it is and stays powered. It also stays powered after every run. To turn the
 torque off, support the arm and run `armedit hardware relax`. `armedit hardware open` opens the gripper.
 
@@ -82,8 +84,9 @@ torque off, support the arm and run `armedit hardware relax`. `armedit hardware 
 
 - Every joint target passes one gate: finite, inside the joint limits, and never lowering the grip below 1 cm. A move
   home that would sweep through the table is refused.
-- The jaw is never sent more than 0.10 rad (about 3 %) past where it is. Beyond about 4 % the servo's overload
-  protection trips and drops the block; `armedit hardware grip-test` measures this on your arm.
+- The jaw is never sent more than 2.9 % past where it is. Beyond about 4 % the servo's overload protection trips and
+  drops the block; `armedit hardware grip-test` measures this on your arm, and is the one command that goes past it.
 - LeRobot caps each command at 15 degrees from the present position (15 % for the gripper).
-- On connecting, each servo's goal is set to where it already is, so the arm does not jump.
+- On connecting, the servos keep the goals they are holding, or take their present position, so the arm does not jump.
+  If connecting fails half-way the torque is put back.
 - These limits do not know about anything else in the way: other objects, the second arm, or you.

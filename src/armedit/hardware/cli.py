@@ -30,7 +30,7 @@ COMMANDS = {
     "grip-test": "how hard the gripper can squeeze before its protection trips",
 }
 # the stand-in arm's joint map: any map works, the loop only sees readings through it
-FAKE_MAP = JointMap([1, -1, 1, -1, 1], [0.3, -1.2, 1.4, 0.2, -0.5], 0.0192, -0.174, 0.05)
+FAKE_MAP = JointMap([1, -1, 1, -1, 1], [0.3, -1.2, 1.4, 0.2, -0.5], 0.0346, -0.963, 0.05)
 
 
 def say(text):
@@ -108,13 +108,14 @@ def choose_policy(ws, task_key, name="active"):
     task, rd = ctx["task"], ctx["run"]
     info = {"task": task_key, "policy": name}
     if name in ("active", "original"):
-        active = task.load_policy()
-        stack = versions.Stack.load(rd) if ctx["version"] else None
         if name == "original":
-            task.base = None
-            pol = versions.run_base(rd, task.load_policy, task.policy_file())[1]
+            task.base = None                 # the task's own network, even when the run's base has edits merged in
+            pol = task.load_policy()
         else:
-            pol, info["version"] = active, ctx["version"]
+            pol, info["version"] = task.load_policy(), ctx["version"]
+            stack = versions.Stack.load(rd) if ctx["version"] else None
+            if stack is not None and stack.meta.get("base_source"):
+                info["base_source"] = stack.meta["base_source"]
             on = [x for x in (stack.layers if stack else []) if x["id"] in stack.enabled_ids()]
 
             def label(x):
@@ -165,7 +166,7 @@ def _powered(args, setup, spec, act, ask, meta=None, **env_kw):
                                               jaw_on_block=jm.jaw_on_block, **env_kw)
     if meta and not env.in_zone():
         say("warning: the block is outside the zone the network was trained on")
-    confirm(args, setup, ask)
+    confirm(args, setup, ask + " If it is holding itself up, support it: connecting cuts the torque for a moment.")
     if setup.fake:
         arm.place(env.block0[:2])
     else:
@@ -201,6 +202,8 @@ def cmd_run(args, setup):
     if info.get("unverified"):
         say(f"warning: these edits are not verified on the layers below them: {', '.join(info['unverified'])} "
             f"(`armedit verify`)")
+    if info.get("base_source"):
+        say(f"warning: this run's base already has edits in it ({info['base_source']})")
     zone = setup.zones.get(args.task.replace("/", "_"), {})
     block = args.block or zone.get("block_center_cm") or [0.0, 20.0]
     meta = {"network": info, "block_cm": [float(v) for v in block], "color": args.color, "slow": args.slow,
@@ -244,7 +247,9 @@ def cmd_grip_test(args, setup):
     arm = lerobot_arm.RealArm(port, setup.robot_id, jm)
     try:
         arm.connect()
-        return grip_test(arm, args.levels, args.seconds, args.wait)
+        closed = (setup.profile.hardware.jaw_ref["closed"] - jm.jaw_b) / jm.jaw_k
+        with lerobot_arm.explain(port):
+            return grip_test(arm, closed, args.levels, args.seconds, args.wait)
     finally:
         arm.close()
 
@@ -286,9 +291,10 @@ def cmd_snap(args, setup):
     if args.pose:
         pose = C.KINDS[args.pose][1]
         if pose is None:
-            raise HardwareError(f"{args.pose} has no fixed arm pose to draw")
-        panels += [camera.render(kin, pose, azimuth=a) for a in args.azimuth]
-        names += [f"model: {args.pose}"] * len(args.azimuth)
+            out["pose"] = f"{args.pose} has no fixed arm pose to draw: {C.KINDS[args.pose][0]}"
+        else:
+            panels += [camera.render(kin, pose, azimuth=a) for a in args.azimuth]
+            names += [f"model: {args.pose}"] * len(args.azimuth)
     if not panels:
         raise HardwareError("nothing to show: no camera, no joint map and no --pose")
     f = args.out or setup.ws.path("calibration") / "snaps" / f"{datetime.now():%Y%m%d-%H%M%S}.png"

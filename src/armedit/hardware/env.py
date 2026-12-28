@@ -21,21 +21,42 @@ from armedit.hardware.kinematics import Kin
 from armedit.registry import get_robot
 
 Z_MIN = 0.010          # lowest commanded grip height, m (the network grasps at about 1.7 cm)
-GRIP_SQUEEZE = 0.10    # rad (~3 %): the jaw is never sent further closed than this past where it is. LeRobot's gripper
-                       # protection trips at ~22-25 % load (about 4 % past contact on a block) and then drops the grip
-                       # to ~10 %, so the block slides out; 2 % past contact held at 12 % load.
+SQUEEZE_PERCENT = 2.9  # the jaw is never sent further closed than this past where it is, in servo percent (0.10 rad on
+                       # the arm this was measured on). LeRobot's gripper protection trips at ~22-25 % load (about 4 %
+                       # past contact on a block) and then drops the grip to ~10 %, so the block slides out; 2 % past
+                       # contact held at 12 % load.
+SAG = np.radians(10)   # a body joint this close to its target is holding it: gravity, not a move under way
 SETTLE_STEPS = 15      # steps after the release before the outcome is read
 
 
 class Gate:
-    """Checks every joint target before it is sent. `last` is the last target allowed for the body joints."""
+    """Checks every joint target before it is sent. `last` is the target in force (None: nothing sent yet).
+
+    The servos have no integral term, so a loaded arm rests a few degrees below its target. Taking the measured pose as
+    the next target would lower it by that much again, so holding and new moves start from the target in force."""
 
     def __init__(self, arm, kin: Kin):
         self.arm, self.kin = arm, kin
         self.last, self.blocked = None, 0
+        self.jaw = None            # the jaw target in force: `last` has the one asked for, before the squeeze limit
 
     def start(self, q):
-        self.last, self.blocked = np.array(q, dtype=float), 0
+        self.last, self.blocked, self.jaw = np.array(q, dtype=float), 0, None
+
+    def pose(self, q_now):
+        """Where the arm is being held: the target in force for each body joint near it, else the measured angle."""
+        ref = self.last if self.last is not None else self.arm.goal_q()
+        q = np.array(q_now, dtype=float)
+        if ref is not None:
+            near = np.abs(np.asarray(ref)[:5] - q[:5]) < SAG
+            q[:5][near] = np.asarray(ref)[:5][near]
+        return q
+
+    def _send(self, body_and_jaw, q_now):
+        sent = np.array(body_and_jaw, dtype=float)
+        sent[5] = max(sent[5], q_now[5] - SQUEEZE_PERCENT * abs(self.arm.jmap.jaw_k))
+        self.arm.send_q(sent)
+        self.jaw = sent[5]
 
     def send(self, target, q_now):
         """Send `target` (clipped to the joint limits); one that would lower the grip below Z_MIN keeps the positioning
@@ -43,15 +64,14 @@ class Gate:
         target = np.asarray(target, dtype=float)
         if not (np.isfinite(target).all() and np.isfinite(q_now).all()):
             raise HardwareError("a joint target or reading is not a number; nothing was sent")
-        new = np.clip(target, self.kin.lo, self.kin.hi)
+        # a joint that starts outside the model's limits may come back at the move's own pace, never go further out
+        new = np.clip(target, np.minimum(self.kin.lo, self.last), np.maximum(self.kin.hi, self.last))
         z = self.kin.grip(new)[2]
         if z < Z_MIN and z < self.kin.grip(self.last)[2]:
             new[:4] = self.last[:4]
             self.blocked += 1
         self.last = new.copy()
-        sent = new.copy()
-        sent[5] = max(new[5], q_now[5] - GRIP_SQUEEZE)
-        self.arm.send_q(sent)
+        self._send(new, q_now)
         return new
 
     def check_path(self, q0, target):
@@ -62,11 +82,15 @@ class Gate:
                                 f"table; turn the torque off (`armedit hardware relax`), lift the arm by hand, try again")
 
     def hold(self):
-        """Command the measured pose."""
+        """Stay here, with the jaw's grip as it is. Nothing to do if nothing was sent."""
+        if self.last is None:
+            return
         q = self.arm.read_q()
         if np.isfinite(q).all():
-            self.arm.send_q(q)
-            self.start(q)
+            # keep squeezing a block exactly as hard; do not go on closing or opening
+            jaw = q[5] if self.jaw is None else min(self.jaw, q[5])
+            self.last = np.r_[self.pose(q)[:5], jaw]
+            self._send(self.last, q)
 
 
 class SortHardwareEnv:

@@ -38,6 +38,8 @@ KINDS = {
     "table": ("the tip of the fixed jaw resting on the table, the arm bent differently each time", None),
 }
 MIN_TABLE = 3                 # shoulder, elbow and wrist: three unknowns
+TOUCH_SD = 3.5                # deg: how well the second-worst direction must be pinned. Touches of one shape leave it
+                              # at the 5 deg of the L poses; the four of 2026-12-07 gave 2.5
 TABLE_OK_MM = 10.0            # the 2026-12-07 map had 6 mm left after the fit and sorted blocks
 POSE_SPREAD = 15.0            # deg between L poses held by eye (12 deg was normal)
 AHEAD_SPREAD = 6.0
@@ -110,6 +112,11 @@ def fit(session: Session, kin: Kin):
             direction("l_pose", "straight_out", "shoulder_lift", +1, 45, "straight_out"),
             direction("l_pose", "straight_out", "elbow_flex", -1, 45, "straight_out"),
             direction("l_pose", "wrist_down", "wrist_flex", +1, 15, "wrist_down")]
+    if of("roll_left") and of("roll_right"):
+        half = mean("roll_left", "wrist_roll") - mean("roll_right", "wrist_roll")
+        if not 130 <= abs(half) <= 230:
+            problems.append(f"roll_left and roll_right read {abs(half):.0f} deg apart, not a half turn: one of them is "
+                            f"the wrong side")
     side = "roll_left" if of("roll_left") else "roll_right"
     quarter = 90.0 if side == "roll_left" else -90.0
     top, turned = mean("roll_top", "wrist_roll"), mean(side, "wrist_roll")
@@ -152,7 +159,13 @@ def fit(session: Session, kin: Kin):
     def residual(x):
         return np.r_[heights_cm(np.r_[offset[0], x, offset[4]]), (x - offset[1:4]) / np.radians(5) * 0.5]
 
-    refined = np.r_[offset[0], least_squares(residual, offset[1:4]).x, offset[4]]
+    sol = least_squares(residual, offset[1:4])
+    refined = np.r_[offset[0], sol.x, offset[4]]
+    # both kinds of residual are 0.5 (cm) at one standard deviation
+    sd = np.degrees(0.5 * np.sqrt(np.linalg.eigvalsh(np.linalg.inv(sol.jac.T @ sol.jac))))
+    if sd[1] > TOUCH_SD:
+        problems.append("table: the touches are too alike to say much; bend the arm differently for each (close in, far "
+                        "out, wrist bent sharply, wrist straight)")
     before, after = heights_cm(offset) * 10, heights_cm(refined) * 10
     if np.abs(after).max() > TABLE_OK_MM:
         problems.append(f"table: touch {int(np.abs(after).argmax()) + 1} is still {np.abs(after).max():.0f} mm off the "

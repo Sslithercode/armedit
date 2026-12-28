@@ -8,6 +8,7 @@ User guide with every option: `docs/hardware.md`.
 
 - **The user must be at the arm.** Before any command that moves it (`home`, `open`, `run`, `grip-test`) say what it
   will do and get a yes in this conversation; only then pass `--yes`. One yes covers one motion.
+  Have them support an arm that is holding itself up: connecting cuts the torque for a moment.
 - Before `armedit hardware relax`, have the user support the arm: it drops.
 - `calibrate record`, `check`, `snap` and `cameras` never move the arm.
 - An edit goes to the arm only after its `edit-check` passed. `--fake` tests the code, not the edit.
@@ -24,7 +25,7 @@ You see through the camera; the user moves the arm. Go one step at a time and ad
    side, 50-80 cm away, its base flat on the table.
 3. `armedit hardware relax`, with the user supporting the arm.
 4. For each step: ask for the pose, wait for "now", run `armedit hardware snap --pose <step>` and **look at the
-   image** (camera next to the pose to make). Wrong pose: say what to change and look again. Right: while they still
+   image** (camera next to the pose to make; for `table` and `jaw_block` the camera alone). Wrong pose: say what to change and look again. Right: while they still
    hold it, `armedit hardware calibrate record <step> ...`. "The arm moved" means hold still and repeat. A bad one:
    `armedit hardware calibrate undo`.
 

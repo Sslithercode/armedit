@@ -34,6 +34,10 @@ class Runner:
         self._stop.set()
 
     # ------------------------------------------------------------ machinery
+    def _check_stop(self):
+        if self._stop.is_set():
+            raise _Stopped
+
     def _report(self, phase, step, q, holding=False):
         if self.on_step is not None:
             g = self.env.kin.grip(q)
@@ -41,14 +45,16 @@ class Runner:
             self.on_step({"phase": phase, "step": int(step), "L_cm": round(float(L), 1), "F_cm": round(float(F), 1),
                           "z_cm": round(float(g[2]) * 100, 1), "holding": bool(holding),
                           "joints_deg": np.degrees(q).round(1).tolist()})
-        if self._stop.is_set():
-            raise _Stopped
+        self._check_stop()
 
     def _guard(self, work, result):
-        """Run `work`; on a stop or an error the arm holds. Fills result["outcome"]."""
+        """Run `work`; on a stop or an error the arm holds. Fills result["outcome"]. A stop pressed before the start
+        counts; it is spent once it has stopped something."""
         try:
+            self._check_stop()
             work()
         except (_Stopped, KeyboardInterrupt):
+            self._stop.clear()
             result["outcome"], result["end"] = "stopped", "holding where it stopped"
             self._hold()
         except Exception as e:
@@ -80,13 +86,14 @@ class Runner:
 
     # ------------------------------------------------------------ actions
     def move(self, target, seconds=HOME_SECONDS, phase="move"):
-        """Straight line in joint space from the measured pose, then half a second for the servos to arrive."""
+        """Straight line in joint space from where the arm is held, then half a second for the servos to arrive."""
         env, target = self.env, np.asarray(target, dtype=float)
-        q0 = self.arm.read_q()
+        here = self.arm.read_q()
+        q0 = env.gate.pose(here)
         env.gate.check_path(q0, target)
         env.gate.start(q0)
         env.start_clock()
-        n, q = max(1, round(seconds / env.dt)), q0
+        n, q = max(1, round(seconds / env.dt)), here
         for i in range(1, n + round(0.5 / env.dt) + 1):
             env.gate.send(q0 + (target - q0) * min(1.0, i / n), q)
             env.tick(env.dt)
@@ -94,15 +101,12 @@ class Runner:
             self._report(phase, i, q)
 
     def home(self):
-        self._stop.clear()
         return self._guard(lambda: self.move(self.env.home_q, phase="home"), {"outcome": "home"})
 
     def open_gripper(self):
         """Open the jaw where the arm is."""
-        self._stop.clear()
-
         def work():
-            q = self.arm.read_q()
+            q = self.env.gate.pose(self.arm.read_q())
             q[5] = max(q[5], self.env.home_q[5])
             self.move(q, seconds=1.0, phase="open")
         return self._guard(work, {"outcome": "open"})
@@ -111,7 +115,6 @@ class Runner:
         """Go home, then let the network drive until it lets the block go, runs out of steps or is stopped. Afterwards
         the arm goes home, unless it still might hold the block (timeout, pause, stop) or `stay`."""
         env = self.env
-        self._stop.clear()
         log = {"obs": [], "act": [], "ctrl": [], "q": [], "holding": []}
         out = {"outcome": None, "landed": None, "steps": 0, "release": None, "end": None}
 
@@ -148,6 +151,7 @@ class Runner:
                 self.move(env.home_q, phase="home")
                 out["end"] = "home"
             except (_Stopped, KeyboardInterrupt, HardwareError) as e:     # the run itself is over: keep its outcome
+                self._stop.clear()
                 self._hold()
                 out["end"] = f"holding its last pose ({e or 'stopped on the way home'})"
         try:
@@ -158,7 +162,6 @@ class Runner:
     def replay(self, policy):
         """Run the network in the simulation and send its joint targets to the arm; report how well it followed."""
         env = self.env
-        self._stop.clear()
         log = {"q": [], "sim_q": []}
         out = {"outcome": None, "steps": 0, "end": None}
 

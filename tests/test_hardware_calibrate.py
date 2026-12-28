@@ -129,6 +129,21 @@ def test_contradictory_readings_are_flagged(tmp_path, kin, kind, motor, by, word
     assert not rep["ok"] and word in " ".join(rep["problems"])
 
 
+def test_table_touches_that_are_all_alike_are_not_enough(tmp_path, kin):
+    touches = [x for x in REAL["readings"] if x["kinds"] == ["table"]]
+    rest = [x for x in REAL["readings"] if x["kinds"] != ["table"]]
+    for t in touches:
+        _, rep = C.fit(_session(tmp_path / t["reading"]["elbow_flex"].hex(), rest + [t] * 4), kin)
+        assert not rep["ok"] and "differently" in " ".join(rep["problems"])
+
+
+def test_left_and_right_quarter_turns_must_disagree(tmp_path, kin):
+    both = json.loads(json.dumps(REAL["readings"]))
+    next(x for x in both if "roll_right" in x["kinds"])["kinds"].append("roll_left")
+    _, rep = C.fit(_session(tmp_path, both), kin)
+    assert not rep["ok"] and "roll_left and roll_right" in " ".join(rep["problems"])
+
+
 # ---------------------------------------------------------------- dots on paper
 
 def _touch_data(kin, seed, noise_deg=0.5):
