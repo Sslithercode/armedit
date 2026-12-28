@@ -294,7 +294,7 @@ continued use). `.venv-py314/` is deleted only with the user's OK.
 - A fresh-install test: build the wheel, install it into a clean environment, `armedit init`, run a short
   episode of each task, start the dashboard and the MCP server, list tools.
 - CI on Windows and Linux; tests need no hardware and no Claude API key.
-- Apache-2.0 license (compatible with the vendored model and the main dependencies), README quickstart, a
+- AGPL-3.0 license (the user's choice, 2026-12-28; the vendored SO-100 model stays Apache-2.0), README quickstart, a
   "write your own task" and "add a robot" guide.
 - Run records gain `schema_version` and `armedit_version`; edit cards keep the policy hash so a saved edit loads
   after an upgrade.

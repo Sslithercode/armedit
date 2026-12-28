@@ -3,7 +3,7 @@
 `armedit hardware` runs the sorting networks, original or edited, on a real SO-100 follower arm. Stacking and
 transport are simulation only. No camera is needed to run: you tell it where the block is.
 
-Install the extra (Python 3.12): `uv add "armedit[hardware] @ git+<repo-url>"`. Calibrate the arm with LeRobot first
+Install the extra (Python 3.12): `uv add "armedit[hardware] @ git+https://github.com/Sslithercode/armedit"`. Calibrate the arm with LeRobot first
 (`lerobot-find-port`, `lerobot-calibrate`), then fill in `[hardware]` in the workspace's `armedit.toml`:
 
 ```toml

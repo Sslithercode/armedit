@@ -18,11 +18,11 @@ undo. Robot arms come first: the SO-100 arm in MuJoCo, with three built-in tasks
 Python 3.10 or newer. Use [uv](https://docs.astral.sh/uv/):
 
 ```
-uv add "armedit[all] @ git+<repo-url>"
+uv add "armedit[all] @ git+https://github.com/Sslithercode/armedit"
 ```
 
 Extras: `dashboard`, `hardware` (real arm, needs Python 3.12), `mcp`, `hub`, `all`, `dev`. The core install
-(`uv add "armedit @ git+<repo-url>"`) is enough for everything on this page.
+(`uv add "armedit @ git+https://github.com/Sslithercode/armedit"`) is enough for everything on this page.
 
 ## First steps
 
@@ -115,7 +115,15 @@ versioned edits, and the real-arm runner (`armedit.hardware`, sorting only).
 
 - Plan 2: an MCP server, the Claude skill on top of the package, and standardized agent traces.
 - Plan 3: the dashboard moves into the package.
-- Plan 4: CI, license file and full docs.
+- Plan 4: CI and full docs.
 
-The design is in `docs/superpowers/specs/2026-12-10-armedit-library-design.md`. The package is licensed Apache-2.0 (license
-file arrives with plan 4).
+The design is in `docs/superpowers/specs/2026-12-10-armedit-library-design.md`.
+
+## License
+
+Copyright (C) 2026 Sslithercode. armedit is free software under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0-only): if you distribute a modified version, or let people use one over a network, you must offer them its
+source under the same license. It comes with no warranty.
+
+The SO-100 model in `src/armedit/robots/so100/assets/` is from MuJoCo Menagerie and keeps its own
+[Apache-2.0 license](src/armedit/robots/so100/assets/LICENSE).

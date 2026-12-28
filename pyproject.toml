@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,6 +7,8 @@ name = "armedit"
 dynamic = ["version"]
 description = "Understand, audit and edit small robot-arm control policies without retraining"
 readme = "README.md"
+license = "AGPL-3.0-only AND Apache-2.0"      # Apache-2.0: the SO-100 model files
+license-files = ["LICENSE", "src/armedit/robots/so100/assets/LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
