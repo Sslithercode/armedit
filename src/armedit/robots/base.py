@@ -17,6 +17,16 @@ class Site:
 
 
 @dataclass(frozen=True)
+class HardwareProfile:
+    """The real arm's measured geometry, in the model's frame (metres, radians), and its servos."""
+    motor_model: str
+    pivot_y: float                              # shoulder rotation axis: mat coordinates start here
+    base_front_y: float                         # flat front face of the base at the table
+    fixed_tip: tuple[float, float, float]       # tip of the fixed jaw, in the grasp body's frame
+    jaw_ref: dict[str, float]                   # model jaw angle fully closed, fully open, on a 2.5 cm block
+
+
+@dataclass(frozen=True)
 class RobotProfile:
     name: str
     scene_xml: Path
@@ -31,6 +41,7 @@ class RobotProfile:
     sites: tuple[Site, ...]
     hardware_driver: str
     default_robot_id: str
+    hardware: HardwareProfile | None = None     # None: no real-arm support
 
     def spec(self) -> mujoco.MjSpec:
         spec = mujoco.MjSpec.from_file(str(self.scene_xml))

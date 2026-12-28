@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from armedit.robots.base import RobotProfile, Site
+from armedit.robots.base import HardwareProfile, RobotProfile, Site
 
 PROFILE = RobotProfile(
     name="so100",
@@ -19,4 +19,11 @@ PROFILE = RobotProfile(
     ),
     hardware_driver="lerobot:so100_follower",
     default_robot_id="my_follower",
+    hardware=HardwareProfile(
+        motor_model="sts3215",
+        pivot_y=-0.0452,
+        base_front_y=-0.071,
+        fixed_tip=(0.0105, -0.1055, 0.0),
+        jaw_ref={"closed": -0.174, "open": 1.75, "block": 0.05},
+    ),
 )

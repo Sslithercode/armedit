@@ -1,0 +1,161 @@
+{
+ "about": "Servo readings of the camera-guided calibration of 2026-12-07 and the joint map the arm then ran with.",
+ "readings": [
+  {
+   "kinds": [
+    "l_pose",
+    "ahead"
+   ],
+   "reading": {
+    "shoulder_pan": 19.7,
+    "shoulder_lift": -4.4,
+    "elbow_flex": 8.0,
+    "wrist_flex": 16.0,
+    "wrist_roll": -2.4,
+    "gripper": 22.6
+   }
+  },
+  {
+   "kinds": [
+    "straight_out"
+   ],
+   "reading": {
+    "shoulder_pan": 20.1,
+    "shoulder_lift": 93.0,
+    "elbow_flex": -82.8,
+    "wrist_flex": 16.0,
+    "wrist_roll": -2.1,
+    "gripper": 22.6
+   }
+  },
+  {
+   "kinds": [
+    "turned_left",
+    "wrist_down"
+   ],
+   "reading": {
+    "shoulder_pan": -25.9,
+    "shoulder_lift": 3.6,
+    "elbow_flex": -0.2,
+    "wrist_flex": 42.4,
+    "wrist_roll": -2.1,
+    "gripper": 22.6
+   }
+  },
+  {
+   "kinds": [
+    "l_pose",
+    "ahead",
+    "roll_top",
+    "jaw_closed"
+   ],
+   "reading": {
+    "shoulder_pan": 20.3,
+    "shoulder_lift": 1.9,
+    "elbow_flex": 6.5,
+    "wrist_flex": 4.2,
+    "wrist_roll": -1.9,
+    "gripper": 22.8
+   }
+  },
+  {
+   "kinds": [
+    "l_pose",
+    "roll_right",
+    "jaw_open"
+   ],
+   "reading": {
+    "shoulder_pan": 14.4,
+    "shoulder_lift": -4.7,
+    "elbow_flex": 8.3,
+    "wrist_flex": 4.2,
+    "wrist_roll": -87.6,
+    "gripper": 78.4
+   }
+  },
+  {
+   "kinds": [
+    "jaw_block"
+   ],
+   "reading": {
+    "shoulder_pan": 13.6,
+    "shoulder_lift": 3.7,
+    "elbow_flex": 9.7,
+    "wrist_flex": 3.5,
+    "wrist_roll": -87.4,
+    "gripper": 35.1
+   }
+  },
+  {
+   "kinds": [
+    "table"
+   ],
+   "reading": {
+    "shoulder_pan": 13.582417582417582,
+    "shoulder_lift": -12.351648351648352,
+    "elbow_flex": 69.49450549450549,
+    "wrist_flex": 3.472527472527473,
+    "wrist_roll": 1.1868131868131866,
+    "gripper": 22.822417285617828
+   }
+  },
+  {
+   "kinds": [
+    "table"
+   ],
+   "reading": {
+    "shoulder_pan": 14.54945054945055,
+    "shoulder_lift": 72.57142857142857,
+    "elbow_flex": -32.395604395604394,
+    "wrist_flex": -13.582417582417582,
+    "wrist_roll": 1.7142857142857142,
+    "gripper": 22.822417285617828
+   }
+  },
+  {
+   "kinds": [
+    "table"
+   ],
+   "reading": {
+    "shoulder_pan": 12.0,
+    "shoulder_lift": 43.2967032967033,
+    "elbow_flex": -25.53846153846154,
+    "wrist_flex": 86.72527472527473,
+    "wrist_roll": 1.2747252747252744,
+    "gripper": 22.822417285617828
+   }
+  },
+  {
+   "kinds": [
+    "table"
+   ],
+   "reading": {
+    "shoulder_pan": 17.450549450549453,
+    "shoulder_lift": 31.164835164835164,
+    "elbow_flex": 19.384615384615383,
+    "wrist_flex": 2.417582417582417,
+    "wrist_roll": 1.5384615384615385,
+    "gripper": 22.822417285617828
+   }
+  }
+ ],
+ "joint_map": {
+  "sign": [
+   -1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "offset": [
+   0.3490658503988659,
+   -1.5781446777587462,
+   1.4536158444584886,
+   -0.07194656462084432,
+   -0.004363323129985874
+  ],
+  "jaw_k": 0.03460431654676258,
+  "jaw_b": -0.9629784172661868,
+  "jaw_on_block": 0.2516330935251798
+ }
+}
