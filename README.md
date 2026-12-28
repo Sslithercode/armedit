@@ -2,6 +2,12 @@
 
 Understand, audit and edit small robot-arm control policies without retraining.
 
+[![Armedit finds the neurons behind release height and lowers it](docs/media/armedit-trailer.gif)](docs/media/armedit-trailer.mp4)
+
+**[Watch the 29-second trailer with sound](docs/media/armedit-trailer.mp4).** The animation is an illustrated,
+simplified version of the workflow. The 8.4 to 4.4 cm release height is from simulation; the two clips near the end
+are a real SO-100, with the height edit at 11% (5.6 cm) and 100% (2.2 cm) and the corner edit on in both.
+
 armedit finds the neurons behind a behavior of a trained policy (for example "which bin does the arm choose?"),
 checks them against random interventions, and edits the weights through them with side-effect checks and exact
 undo. Robot arms come first: the SO-100 arm in MuJoCo, with three built-in tasks (`so100/sort`, `so100/stack`,
