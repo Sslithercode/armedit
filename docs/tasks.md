@@ -39,7 +39,7 @@ The file defines a module-level `TASK = TaskSpec(...)`. The template builds it f
 | `success_return` | Episode return that counts as success, or `None`. |
 | `seeds` | `{split: range}` of episode seeds (the template uses `DEFAULT_SEEDS`). |
 | `default_model` | File name of the default policy: in `<workspace>/models/` for a task file in your workspace (the template's `so100_<name>_bc.pt` is what `armedit train` writes), in the package's `armedit/tasks/<robot>/models/` for a built-in task. |
-| `hardware` | Optional dict of real-arm settings (default `None`). |
+| `hardware` | Optional dict of real-arm settings (default `None`: `armedit hardware run` refuses the task). `env` names the class that rebuilds the inputs on the arm (`"module:Class"`); see `so100/sort`. |
 | `policy_loader` | Optional callable loading the policy, for classic adapter files (default `None`). |
 
 ## Train a policy for it

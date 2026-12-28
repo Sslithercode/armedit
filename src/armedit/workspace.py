@@ -26,7 +26,7 @@ TEMPLATE = '''robot = "{robot}"
 [hardware]
 port = ""            # e.g. "COM4" or "/dev/ttyACM0"
 robot_id = "my_follower"
-camera_index = 0
+camera_index = 0     # `armedit hardware cameras` shows what each one sees
 
 [hardware.zones.so100_sort]
 block_center_cm = [0.0, 20.0]   # mat cm: left, forward of the shoulder axis (today's taped zone)

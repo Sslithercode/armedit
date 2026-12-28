@@ -48,16 +48,23 @@ class Session:
 
     def __init__(self, path):
         self.path = Path(path)
-        self.readings = json.loads(self.path.read_text(encoding="utf-8"))["readings"] if self.path.exists() else []
+        d = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        self.readings = d.get("readings", [])
+        self.calibration = d.get("lerobot_calibration")      # fingerprint: the readings only mean something under it
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"readings": self.readings}, indent=1), encoding="utf-8")
+        self.path.write_text(json.dumps({"lerobot_calibration": self.calibration, "readings": self.readings},
+                                        indent=1), encoding="utf-8")
 
-    def add(self, kinds, reading):
+    def add(self, kinds, reading, calibration=None):
         bad = [k for k in kinds if k not in KINDS]
         if bad or not kinds:
             raise HardwareError(f"unknown calibration step {', '.join(bad) or '(none)'}; steps: {', '.join(KINDS)}")
+        if self.readings and calibration != self.calibration:
+            raise HardwareError("the LeRobot calibration changed since the first recording: `calibrate reset` and start "
+                                "over")
+        self.calibration = calibration
         self.readings.append({"kinds": list(kinds), "reading": {m: float(reading[m]) for m in MOTORS}})
         self._save()
 

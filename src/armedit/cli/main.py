@@ -105,6 +105,9 @@ def build_parser():
     p = sub.add_parser("train", help="train a policy by copying a task's scripted expert (armedit train so100/sort)",
                        add_help=False)
     p.add_argument("rest", nargs=argparse.REMAINDER, help="see `armedit train --help`")
+    p = sub.add_parser("hardware", help="the real arm: calibrate, check, run a network (armedit hardware --help)",
+                       add_help=False)
+    p.add_argument("rest", nargs=argparse.REMAINDER)
     p = sub.add_parser("new-task", help="write a working task skeleton to <workspace>/tasks/<name>.py")
     p.add_argument("name")
     p.add_argument("--robot", default="so100")
@@ -131,6 +134,9 @@ def main(argv=None) -> int:
     if rest[:1] == ["train"]:       # argparse's REMAINDER drops leading options such as `train --help`
         from ..train.bc import main as train_main
         return train_main(rest[1:])
+    if rest[:1] == ["hardware"]:
+        from ..hardware.cli import main as hardware_main
+        return hardware_main(rest[1:])
     args = build_parser().parse_args(argv)
     if args.cmd == "init":
         ws = init_workspace(args.dir, robot=args.robot, examples=not args.no_examples)

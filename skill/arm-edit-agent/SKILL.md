@@ -209,7 +209,7 @@ Accepted edits are **layers** over a base that is never written to. After the us
 `disable --edit <id>` turns one off (`revert --edit <id>`: it and every later one). Layers after a
 disabled or re-enabled one become **unverified**: they were checked on other weights. Run `verify --edit <id>`
 on each before `merge --out <file>`, which writes the active version as one weights file plus its manifest;
-that merged file is for deployment (the real arm, other tools), or as the policy of a new run.
+that merged file is for deployment (other tools), or as the policy of a new run.
 
 ## Where you're asked, and when nobody answers
 
@@ -275,6 +275,12 @@ checks.
   (`add_unit`, see Kinds of edit).
 - **Stay inside the hardware.** Keep doses well inside the safe range and the joint limits, and test every
   edit in simulation before it runs on a real arm.
+
+## The real arm
+
+To calibrate a real SO-100 (you guide the user through poses while watching a camera) or run a network on it, read
+`references/hardware.md` first. `armedit hardware run` drives the active version, so no merged file is needed. Never
+move the arm without the user's yes for that motion.
 
 ## Whole-network mode
 

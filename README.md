@@ -69,6 +69,19 @@ armedit merge --task so100/sort --workspace my-workspace --out sort_edited.pt
 It also writes `sort_edited.pt.manifest.json`: the base, each layer's id and request, the version and the
 weights hash.
 
+## On a real SO-100
+
+With the `hardware` extra, the sorting networks run on the real arm. `run` drives the run's active version, so
+`enable`, `disable` and `revert` decide what the arm does:
+
+```
+armedit hardware run --fake                     # try it on a simulated stand-in arm first
+armedit hardware run --block 0 20 --color orange
+```
+
+The arm needs a joint map first: Claude can guide you through it with a camera, using the skill. Calibration, the
+safety limits and every command are in [docs/hardware.md](docs/hardware.md).
+
 ## Your own task and policy
 
 ```
@@ -86,21 +99,22 @@ policy. See [docs/tasks.md](docs/tasks.md).
 | Path | What it is |
 | --- | --- |
 | `src/armedit/` | The package: the `armedit` CLI (`cli/`), operations (`ops/`), workspaces (`workspace.py`), the registry of robots and tasks (`registry.py`, entry-point groups `armedit.robots` and `armedit.tasks`), the task record (`tasks/base.py`), shared environment parts (`envs/`, `tasks/so100/parts.py`), the SO-100 robot (`robots/so100/`), the trainer (`train/`) and the packaged example runs (`examples/`). |
+| `src/armedit/hardware/` | The real arm: calibration, the safety gate, the run loop, the LeRobot driver and a simulated stand-in arm. |
 | `tests/` | The package tests (`tests/golden/`: reference outputs recorded from the original research code; `tests/fixtures/`: small test inputs). |
-| `docs/` | User docs (`tasks.md`) and design notes (`docs/superpowers/`). |
+| `docs/` | User docs (`tasks.md`, `hardware.md`) and design notes (`docs/superpowers/`). |
 | `tools/` | Maintainer scripts (`build_examples.py` rebuilds the packaged example runs). |
 | `skill/arm-edit-agent/` | The Claude Code skill, which drives the same operations through the installed package. To use it, install armedit in your project, copy `skill/arm-edit-agent/` into the project's `.claude/skills/` (or `~/.claude/skills/`), and run `armedit init`; the skill then runs `armedit <command> --task <robot/task> --workspace <dir> ...`. |
 
-The original research code (the local dashboard, the real-arm runner, the old environments and task adapters, and
-the golden-file recorder) is archived outside the repository. Plan 3 brings the dashboard and the real-arm runner
-into the package.
+The original research code (the local dashboard, the old environments and task adapters, and the golden-file
+recorder) is archived outside the repository. Plan 3 brings the dashboard into the package.
 
 ## Status
 
-This is the foundation (plan 1 of 4): installable package, workspaces, registry, CLI, training and the task template.
+Done: the foundation (plan 1 of 4: installable package, workspaces, registry, CLI, training and the task template),
+versioned edits, and the real-arm runner (`armedit.hardware`, sorting only).
 
 - Plan 2: an MCP server, the Claude skill on top of the package, and standardized agent traces.
-- Plan 3: the dashboard and `armedit.hardware` (the real-arm runner) move into the package.
+- Plan 3: the dashboard moves into the package.
 - Plan 4: CI, license file and full docs.
 
 The design is in `docs/superpowers/specs/2026-12-10-armedit-library-design.md`. The package is licensed Apache-2.0 (license
