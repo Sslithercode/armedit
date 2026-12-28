@@ -292,7 +292,9 @@ SORT = TaskSpec(
     # more validation episodes so each colour has enough (about half the blocks are red)
     seeds={**DEFAULT_SEEDS, "val_rollouts": range(100, 160)},
     default_model="so100_sort_bc.pt",
-    hardware={"block_zone": {"x": BLOCK_X, "y": BLOCK_Y, "half": BLOCK_HALF},
+    # the real arm: which class rebuilds the inputs, and the layout it needs (armedit.hardware)
+    hardware={"env": "armedit.hardware.env:SortHardwareEnv", "max_steps": MAX_STEPS,
+              "block_zone": {"x": BLOCK_X, "y": BLOCK_Y, "half": BLOCK_HALF},
               "bins": {k: tuple(float(x) for x in v) for k, v in BIN.items()},
               "bin_half": BIN_HALF, "bin_wall": BIN_WALL},
 )
