@@ -30,7 +30,7 @@ which is logged to `decisions.md` and must be reported.
 Install the package into the project with uv (`armedit[all]` adds the optional extras; the core install is
 enough for this skill), create a workspace, and list the tasks:
 ```
-uv add "armedit[all] @ git+<repo-url>"
+uv add "armedit[all] @ git+https://github.com/Sslithercode/armedit"
 armedit init W                  # armedit.toml, runs/, models/, tasks/ and example runs
 armedit tasks --workspace W     # so100/sort, so100/stack, so100/transport, plus W/tasks/*.py
 ```
